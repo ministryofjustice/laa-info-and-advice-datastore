@@ -244,7 +244,7 @@ metabase:
         # Metabase native SQL queries are POSTed to /api/dataset and are blocked by the OWASP
         # CRS SQL injection rules. Log only for this path; the IP allow rule above still applies.
         SecRule REQUEST_URI "@beginsWith /api/dataset" "id:1002,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"
-        # Metabase's generic type/* marker in result metadata is a libinjection false positive.
+        # The Metabase generic type/* marker in result metadata is a libinjection false positive.
         SecRuleUpdateTargetById 942100 "!ARGS:/^json\.result_metadata\.array_[0-9]+\.base_type$/"
         SecRuleUpdateTargetById 942100 "!ARGS:/^json\.result_metadata\.array_[0-9]+\.effective_type$/"
         SecRuleUpdateTargetById 942100 "!ARGS:/^json\.result_metadata\.array_[0-9]+\.field_ref\.array_[0-9]+\.base-type$/"
