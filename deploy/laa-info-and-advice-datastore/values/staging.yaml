@@ -257,3 +257,9 @@ metabase:
         # Dashboard saves use PUT too; retain all request-body inspection.
         SecRule REQUEST_METHOD "@streq PUT" "id:1005,phase:1,pass,nolog,chain"
           SecRule REQUEST_URI "@rx ^/api/dashboard/[0-9]+(?:\?.*)?$" "ctl:ruleRemoveById=911100"
+        # Password updates use PUT too; retain all request-body inspection.
+        SecRule REQUEST_METHOD "@streq PUT" "id:1006,phase:1,pass,nolog,chain"
+          SecRule REQUEST_URI "@rx ^/api/user/[0-9]+/password(?:\?.*)?$" "ctl:ruleRemoveById=911100"
+        # API key revocation uses DELETE; retain all other inspection.
+        SecRule REQUEST_METHOD "@streq DELETE" "id:1007,phase:1,pass,nolog,chain"
+          SecRule REQUEST_URI "@rx ^/api/api-key/[0-9]+(?:\?.*)?$" "ctl:ruleRemoveById=911100"
