@@ -263,3 +263,6 @@ metabase:
         # API key revocation uses DELETE; retain all other inspection.
         SecRule REQUEST_METHOD "@streq DELETE" "id:1007,phase:1,pass,nolog,chain"
           SecRule REQUEST_URI "@rx ^/api/api-key/[0-9]+(?:\?.*)?$" "ctl:ruleRemoveById=911100"
+        # User profile updates use PUT; retain all request-body inspection.
+        SecRule REQUEST_METHOD "@streq PUT" "id:1008,phase:1,pass,nolog,chain"
+          SecRule REQUEST_URI "@rx ^/api/user/[0-9]+(?:\?.*)?$" "ctl:ruleRemoveById=911100"
