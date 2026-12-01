@@ -10,6 +10,7 @@ metadata:
     app.kubernetes.io/component: backup
     backup-tier: {{ .tier }}
 spec:
+  suspend: false
   schedule: {{ .schedule | quote }}
   timeZone: Etc/UTC
   concurrencyPolicy: Forbid
