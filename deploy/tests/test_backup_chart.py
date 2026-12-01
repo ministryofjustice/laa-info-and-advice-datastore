@@ -339,6 +339,17 @@ class ClaimsApiProductionChartTests(unittest.TestCase):
 
 
 class MetabaseModSecurityChartTests(unittest.TestCase):
+    def test_snippets_do_not_break_ingress_nginx_quoting(self):
+        for environment in ("uat", "staging", "production"):
+            with self.subTest(environment=environment):
+                result = render(environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                resources = [resource for resource in yaml.safe_load_all(result.stdout) if resource]
+                ingress = next(r for r in resources if r["kind"] == "Ingress"
+                               and r["metadata"]["name"].endswith("-metabase"))
+                snippet = ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/modsecurity-snippet"]
+                self.assertNotIn("'", snippet, "ingress-nginx wraps ModSecurity snippets in single quotes")
+
     def test_generic_result_metadata_types_are_excluded_from_libinjection(self):
         for environment in ("uat", "staging", "production"):
             with self.subTest(environment=environment):
