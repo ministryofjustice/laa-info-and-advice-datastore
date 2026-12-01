@@ -136,6 +136,14 @@ class BackupChartTests(unittest.TestCase):
                     env = {item["name"]: item for item in pod["containers"][0]["env"]}
                     self.assertEqual(env["BACKUP_SENTRY_SCHEDULE"]["value"], spec["schedule"])
 
+    def test_enabled_schedules_explicitly_clear_manual_suspension(self):
+        for environment in ("uat", "staging", "production"):
+            with self.subTest(environment=environment):
+                jobs = [r for r in self.resources(environment=environment) if r["kind"] == "CronJob"]
+                self.assertEqual(len(jobs), 2)
+                for job in jobs:
+                    self.assertIs(job["spec"]["suspend"], False)
+
     def test_creation_enabled_preserves_application_and_uses_environment_identity(self):
         for environment, env in (("uat", "uat"), ("staging", "staging"), ("production", "prod")):
             with self.subTest(environment=environment):

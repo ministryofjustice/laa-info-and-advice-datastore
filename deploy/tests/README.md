@@ -275,7 +275,10 @@ only explicitly disposable expired managed points. Check failed/deadline-exceede
 Jobs and the absence of backup resources in PR releases. Live permissions,
 controller behaviour and alert delivery are not proven by offline tests.
 To stop new runs immediately, suspend both CronJobs; inspect and stop active
-Jobs separately if required. `backups.backupAndPruneSchedulesEnabled=false` removes chart resources;
+Jobs separately if required. Enabled CronJobs explicitly set `suspend: false`,
+so a subsequent deployment clears manual suspension. To keep schedules off
+through deployments, set `backups.backupAndPruneSchedulesEnabled=false` in the
+environment values; this removes chart resources.
 `creationEnabled=false` is **not suspension** and continues pruning.
 
 ```sh
