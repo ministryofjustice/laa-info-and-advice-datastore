@@ -339,7 +339,7 @@ class ClaimsApiProductionChartTests(unittest.TestCase):
 
 
 class MetabaseModSecurityChartTests(unittest.TestCase):
-    def test_password_updates_and_api_key_deletions_bypass_only_the_method_rule(self):
+    def test_user_updates_and_api_key_deletions_bypass_only_the_method_rule(self):
         for environment in ("uat", "staging", "production"):
             with self.subTest(environment=environment):
                 result = render(environment=environment)
@@ -356,6 +356,9 @@ class MetabaseModSecurityChartTests(unittest.TestCase):
                 for expected_method, allowed, disallowed in (
                     ("PUT", "/api/user/123/password",
                      ("/api/user/123", "/api/user/abc/password", "/api/user/123/password/reset",
+                      "/api/setting/last-used-native-database-id")),
+                    ("PUT", "/api/user/123",
+                     ("/api/user", "/api/user/abc", "/api/user/123/password", "/api/user/123/other",
                       "/api/setting/last-used-native-database-id")),
                     ("DELETE", "/api/api-key/123",
                      ("/api/api-key", "/api/api-key/abc", "/api/api-key/123/other",
