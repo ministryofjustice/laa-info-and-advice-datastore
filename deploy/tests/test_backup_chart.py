@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -335,6 +336,28 @@ class ClaimsApiProductionChartTests(unittest.TestCase):
             }}}],
             "ports": [{"port": 8080, "protocol": "TCP"}],
         }])
+
+
+class MetabaseModSecurityChartTests(unittest.TestCase):
+    def test_generic_result_metadata_types_are_excluded_from_libinjection(self):
+        for environment in ("uat", "staging", "production"):
+            with self.subTest(environment=environment):
+                result = render(environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                resources = [resource for resource in yaml.safe_load_all(result.stdout) if resource]
+                ingress = next(r for r in resources if r["kind"] == "Ingress"
+                               and r["metadata"]["name"].endswith("-metabase"))
+                snippet = ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/modsecurity-snippet"]
+                exclusions = re.findall(r'^SecRuleUpdateTargetById 942100 "!ARGS:/(.+)/"$', snippet, re.MULTILINE)
+                self.assertEqual(len(exclusions), 3)
+                for field in ("json.result_metadata.array_0.base_type",
+                              "json.result_metadata.array_12.effective_type",
+                              "json.result_metadata.array_5.field_ref.array_2.base-type"):
+                    self.assertTrue(any(re.fullmatch(pattern, field) for pattern in exclusions), field)
+                for field in ("json.name", "json.dataset_query.native.query",
+                              "json.result_metadata.array_0.name",
+                              "json.other.array_0.base_type"):
+                    self.assertFalse(any(re.fullmatch(pattern, field) for pattern in exclusions), field)
 
 
 class MetabaseGoogleAuthChartTests(unittest.TestCase):
