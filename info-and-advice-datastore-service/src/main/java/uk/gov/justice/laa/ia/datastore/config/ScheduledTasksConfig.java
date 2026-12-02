@@ -12,12 +12,12 @@ import uk.gov.justice.laa.ia.datastore.repository.ApplicationRepository;
 import uk.gov.justice.laa.ia.datastore.scheduled.DataDeletionTask;
 import uk.gov.justice.laa.ia.datastore.scheduled.DataRetentionDateResolverTask;
 import uk.gov.justice.laa.ia.datastore.scheduled.DraftDataDeletionTask;
-import uk.gov.justice.laa.ia.datastore.scheduled.LocalDataDeletionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.LocalDataRetentionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.LocalDraftDataDeletionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.ProdDataDeletionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.ProdDataRetentionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.ProdDraftDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDataRetentionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDraftDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDataRetentionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDraftDataDeletionScheduler;
 import uk.gov.justice.laa.ia.datastore.service.ApplicationDataDeletionService;
 import uk.gov.justice.laa.ia.datastore.service.RetentionDateUpdateService;
 

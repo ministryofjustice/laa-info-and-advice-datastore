@@ -7,6 +7,12 @@ import java.util.List;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.annotation.Scheduled;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDataRetentionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDraftDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDataRetentionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDraftDataDeletionScheduler;
 
 class SchedulerLocksTests {
 
