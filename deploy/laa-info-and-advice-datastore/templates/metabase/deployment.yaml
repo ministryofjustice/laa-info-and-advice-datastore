@@ -72,10 +72,6 @@ spec:
                   key: client_id
             - name: MB_GOOGLE_AUTH_ENABLED
               value: "true"
-            {{- with .Values.metabase.googleAuth.autoCreateAccountsDomain }}
-            - name: MB_GOOGLE_AUTH_AUTO_CREATE_ACCOUNTS_DOMAIN
-              value: {{ . | quote }}
-            {{- end }}
             {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

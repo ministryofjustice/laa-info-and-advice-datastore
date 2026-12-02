@@ -15,4 +15,3 @@ metabase:
   googleAuth:
     enabled: false
     secretName: laa-info-and-advice-datastore-metabase-google
-    autoCreateAccountsDomain: justice.gov.uk
