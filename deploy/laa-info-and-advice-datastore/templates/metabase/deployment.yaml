@@ -60,6 +60,10 @@ spec:
                 secretKeyRef:
                   name: rds-postgresql-instance-metabase-output
                   key: jdbc_url
+            - name: MB_ENABLE_PUBLIC_SHARING
+              value: {{ .Values.metabase.publicSharingEnabled | quote }}
+            - name: MAX_SESSION_AGE
+              value: {{ .Values.metabase.maxSessionAgeMinutes | quote }}
             {{- if .Values.metabase.googleAuth.enabled }}
             - name: MB_GOOGLE_AUTH_CLIENT_ID
               valueFrom:
@@ -68,6 +72,10 @@ spec:
                   key: client_id
             - name: MB_GOOGLE_AUTH_ENABLED
               value: "true"
+            {{- with .Values.metabase.googleAuth.autoCreateAccountsDomain }}
+            - name: MB_GOOGLE_AUTH_AUTO_CREATE_ACCOUNTS_DOMAIN
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
