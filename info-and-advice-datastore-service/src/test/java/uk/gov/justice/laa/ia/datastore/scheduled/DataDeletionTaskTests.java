@@ -22,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.jpa.domain.Specification;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.entity.EligibilityAssessmentEntity;
 import uk.gov.justice.laa.ia.datastore.gateway.ClaimsGateway;
@@ -43,6 +44,7 @@ class DataDeletionTaskTests {
   private static final String SOURCE = DataDeletionTask.class.getSimpleName();
 
   @Mock private ApplicationRepository applicationRepository;
+  @Mock private SlackClient slackClient;
   @Mock private ClaimsGateway claimsGateway;
   @Mock private RetentionDateUpdateService retentionDateUpdateService;
   @Mock private ApplicationDataDeletionService applicationDataDeletionService;
@@ -54,6 +56,8 @@ class DataDeletionTaskTests {
     this.sut =
         new DataDeletionTask(
             applicationRepository,
+            new AuditLogger(),
+            slackClient,
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             retentionDateUpdateService,

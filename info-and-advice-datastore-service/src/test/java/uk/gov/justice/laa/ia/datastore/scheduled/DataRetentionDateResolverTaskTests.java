@@ -26,6 +26,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.jpa.domain.Specification;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.entity.EligibilityAssessmentEntity;
 import uk.gov.justice.laa.ia.datastore.gateway.ClaimsGateway;
@@ -49,6 +50,7 @@ class DataRetentionDateResolverTaskTests {
 
   @Mock private ClaimsGateway claimsGateway;
   @Mock private ApplicationRepository applicationRepository;
+  @Mock private SlackClient slackClient;
   @Mock private RetentionDateUpdateService retentionDateUpdateService;
 
   private DataRetentionDateResolverTask sut;
@@ -57,10 +59,12 @@ class DataRetentionDateResolverTaskTests {
   void setUp() {
     this.sut =
         new DataRetentionDateResolverTask(
+            applicationRepository,
+            new AuditLogger(),
+            slackClient,
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,
-            applicationRepository,
             retentionDateUpdateService);
   }
 

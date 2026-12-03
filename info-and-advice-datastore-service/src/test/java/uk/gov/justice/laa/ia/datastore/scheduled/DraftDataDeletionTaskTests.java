@@ -27,6 +27,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.jpa.domain.Specification;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.generator.ApplicationEntityBuilderExtensions;
 import uk.gov.justice.laa.ia.datastore.generator.ApplicationEntityGenerator;
@@ -42,6 +43,7 @@ class DraftDataDeletionTaskTests {
   private static final String SOURCE = DraftDataDeletionTask.class.getSimpleName();
 
   @Mock private ApplicationRepository applicationRepository;
+  @Mock private SlackClient slackClient;
   @Mock private ApplicationDataDeletionService applicationDataDeletionService;
 
   private DraftDataDeletionTask sut;
@@ -50,7 +52,11 @@ class DraftDataDeletionTaskTests {
   void setUp() {
     this.sut =
         new DraftDataDeletionTask(
-            applicationRepository, DRAFT_RETENTION_YEARS_OFFSET, applicationDataDeletionService);
+            applicationRepository,
+            new AuditLogger(),
+            slackClient,
+            DRAFT_RETENTION_YEARS_OFFSET,
+            applicationDataDeletionService);
   }
 
   @SuppressWarnings("unchecked")

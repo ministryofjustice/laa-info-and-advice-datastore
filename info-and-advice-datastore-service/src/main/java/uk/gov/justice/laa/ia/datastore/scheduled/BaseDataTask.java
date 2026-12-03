@@ -83,7 +83,10 @@ public abstract class BaseDataTask {
 
   protected abstract void processApplication(ApplicationEntity entity);
 
-  protected abstract String getTaskName();
+  /** Name used for logging, auditing and Slack alerts; defaults to the simple class name. */
+  protected String getTaskName() {
+    return getClass().getSimpleName();
+  }
 
   private record TaskResult(int processed, int failedCount, boolean failed) {}
 }

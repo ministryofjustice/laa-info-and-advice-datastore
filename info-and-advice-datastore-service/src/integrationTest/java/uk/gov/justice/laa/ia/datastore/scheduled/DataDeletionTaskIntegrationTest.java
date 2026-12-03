@@ -43,6 +43,8 @@ public class DataDeletionTaskIntegrationTest extends BaseIntegrationTest {
     this.sut =
         new DataDeletionTask(
             applicationRepository,
+            new AuditLogger(),
+            message -> {},
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             new RetentionDateUpdateService(applicationRepository, systemDrivenEventService),
