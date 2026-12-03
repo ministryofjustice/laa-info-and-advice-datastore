@@ -1,4 +1,4 @@
-package uk.gov.justice.laa.ia.datastore.scheduled;
+package uk.gov.justice.laa.ia.datastore.client;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

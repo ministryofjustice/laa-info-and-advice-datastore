@@ -1,4 +1,4 @@
-package uk.gov.justice.laa.ia.datastore.scheduled;
+package uk.gov.justice.laa.ia.datastore.client;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 

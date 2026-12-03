@@ -1,4 +1,4 @@
-package uk.gov.justice.laa.ia.datastore.scheduled;
+package uk.gov.justice.laa.ia.datastore.client;
 
 /** Sends alerts for scheduled task failures. */
 public interface SlackClient {
