@@ -1,5 +1,9 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
+import io.sentry.Sentry;
+import io.sentry.SentryAttribute;
+import io.sentry.SentryAttributes;
+import io.sentry.metrics.SentryMetricsParameters;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +22,10 @@ import uk.gov.justice.laa.ia.datastore.repository.ApplicationRepository;
 @Slf4j
 @RequiredArgsConstructor
 public abstract class BaseDataTask {
+  private static final String PROCESSED_METRIC = "scheduled.task.applications.processed";
+  private static final String SKIPPED_METRIC = "scheduled.task.applications.skipped";
+  private static final String FAILED_METRIC = "scheduled.task.applications.failed";
+
   private final ApplicationRepository applicationRepository;
   private final AuditLogger auditLogger;
   private final SlackClient slackClient;
@@ -40,6 +48,8 @@ public abstract class BaseDataTask {
       }
       log.info("Number of applications processed: {}", result.processed());
       log.info("Number of applications skipped: {}", result.skipped());
+      log.info("Number of applications failed: {}", result.failedCount());
+      recordOutcomeMetrics(taskName, result);
       auditLogger.task(
           AuditAction.TASK_COMPLETED,
           taskName,
@@ -49,6 +59,16 @@ public abstract class BaseDataTask {
               "skipped", result.skipped(),
               "failed", result.failedCount()));
     }
+  }
+
+  private void recordOutcomeMetrics(String taskName, TaskResult result) {
+    var parameters =
+        SentryMetricsParameters.create(
+            SentryAttributes.of(SentryAttribute.stringAttribute("task", taskName)));
+    var metrics = Sentry.metrics();
+    metrics.count(PROCESSED_METRIC, (double) result.processed(), null, parameters);
+    metrics.count(SKIPPED_METRIC, (double) result.skipped(), null, parameters);
+    metrics.count(FAILED_METRIC, (double) result.failedCount(), null, parameters);
   }
 
   private TaskResult runInternal() {

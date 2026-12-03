@@ -1,7 +1,10 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -10,6 +13,9 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.sentry.Sentry;
+import io.sentry.metrics.IMetricsApi;
+import io.sentry.metrics.SentryMetricsParameters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +27,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -122,21 +130,29 @@ class BaseDataTaskTest {
     var skipped = application();
     var failed = application();
     when(repository.findAll(specification)).thenReturn(List.of(changed, skipped, failed));
+    IMetricsApi metrics = mock(IMetricsApi.class);
 
-    taskWithResults(
-            application -> {
-              if (application == changed) {
-                return BaseDataTask.ApplicationResult.APPLICATION_PROCESSED;
-              }
-              if (application == skipped) {
-                return BaseDataTask.ApplicationResult.APPLICATION_SKIPPED;
-              }
-              return BaseDataTask.ApplicationResult.FAILURE;
-            })
-        .run();
+    try (MockedStatic<Sentry> sentry = mockStatic(Sentry.class)) {
+      sentry.when(Sentry::metrics).thenReturn(metrics);
+      taskWithResults(
+              application -> {
+                if (application == changed) {
+                  return BaseDataTask.ApplicationResult.APPLICATION_PROCESSED;
+                }
+                if (application == skipped) {
+                  return BaseDataTask.ApplicationResult.APPLICATION_SKIPPED;
+                }
+                return BaseDataTask.ApplicationResult.FAILURE;
+              })
+          .run();
+    }
 
     assertLog(Level.INFO, "Number of applications processed: 1");
     assertLog(Level.INFO, "Number of applications skipped: 1");
+    assertLog(Level.INFO, "Number of applications failed: 1");
+    assertMetric(metrics, "scheduled.task.applications.processed", 1.0);
+    assertMetric(metrics, "scheduled.task.applications.skipped", 1.0);
+    assertMetric(metrics, "scheduled.task.applications.failed", 1.0);
     verify(slackClient).sendAlert("1 applications failed to process for task TestTask");
     assertAudit("failure", 1, 1, 1);
   }
@@ -215,6 +231,14 @@ class BaseDataTaskTest {
           assertThat(event.getLevel()).isEqualTo(level);
           assertThat(event.getFormattedMessage()).isEqualTo(message);
         });
+  }
+
+  private static void assertMetric(IMetricsApi metrics, String name, double value) {
+    ArgumentCaptor<SentryMetricsParameters> parameters =
+        ArgumentCaptor.forClass(SentryMetricsParameters.class);
+    verify(metrics).count(eq(name), eq(value), eq((String) null), parameters.capture());
+    assertThat(parameters.getValue().getAttributes().getAttributes().get("task").getValue())
+        .isEqualTo(TASK_NAME);
   }
 
   private void assertAudit(String outcome, int processedCount, int skippedCount, int failedCount) {
