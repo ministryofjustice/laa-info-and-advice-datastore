@@ -40,6 +40,12 @@ public final class AuditAction {
   /** The scheduled deletion task removed an application's PII. */
   public static final String APPLICATION_DATA_DELETED = "application.dataDeleted";
 
+  /** A scheduled task started. */
+  public static final String TASK_STARTED = "task.started";
+
+  /** A scheduled task completed, including when processing failed. */
+  public static final String TASK_COMPLETED = "task.completed";
+
   /** A caller exceeded its request rate limit. */
   public static final String RATE_LIMIT_EXCEEDED = "security.rateLimitExceeded";
 

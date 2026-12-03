@@ -134,6 +134,18 @@ public class AuditLogger {
   }
 
   /**
+   * Audits a scheduled task lifecycle event immediately, with its actual outcome.
+   *
+   * @param action the task lifecycle action
+   * @param taskName the name of the scheduled task
+   * @param outcome the outcome of the event
+   * @param details extra PII-free context, written as {@code labels.<key>}
+   */
+  public void task(String action, String taskName, Outcome outcome, Map<String, ?> details) {
+    write("domain", action, outcome, "SYSTEM", "task", taskName, null, null, null, null, details);
+  }
+
+  /**
    * Audits a security event. Security events are always failures from the caller's point of view.
    *
    * @param action one of {@link AuditAction}
