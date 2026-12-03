@@ -1,6 +1,8 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,10 +25,14 @@ import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.jpa.domain.Specification;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
+import uk.gov.justice.laa.ia.datastore.client.SlackClient;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.generator.ApplicationEntityBuilderExtensions;
 import uk.gov.justice.laa.ia.datastore.generator.ApplicationEntityGenerator;
@@ -42,15 +48,60 @@ class DraftDataDeletionTaskTests {
   private static final String SOURCE = DraftDataDeletionTask.class.getSimpleName();
 
   @Mock private ApplicationRepository applicationRepository;
+  @Mock private SlackClient slackClient;
   @Mock private ApplicationDataDeletionService applicationDataDeletionService;
 
   private DraftDataDeletionTask sut;
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, -1})
+  void rejectsNonPositiveDraftRetentionOffset(int offset) {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            new DraftDataDeletionTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                offset,
+                applicationDataDeletionService))
+        .withMessageContaining("laa.datastore.data-retention.draft-years-offset");
+  }
+
+  @Test
+  void acceptsMinimumPositiveDraftRetentionOffset() {
+    assertThatCode(() ->
+            new DraftDataDeletionTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                1,
+                applicationDataDeletionService))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void deletionReturnsServiceChangeResult() {
+    final ApplicationEntity application =
+        ApplicationEntityGenerator.createWithId(builder -> builder.withDefaultClientDetails());
+    when(applicationDataDeletionService.deleteAndRecord(
+            application.getId(), application.getEtag(), SOURCE))
+        .thenReturn(true, false);
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_PROCESSED);
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
+  }
 
   @BeforeEach
   void setUp() {
     this.sut =
         new DraftDataDeletionTask(
-            applicationRepository, DRAFT_RETENTION_YEARS_OFFSET, applicationDataDeletionService);
+            applicationRepository,
+            new AuditLogger(),
+            slackClient,
+            DRAFT_RETENTION_YEARS_OFFSET,
+            applicationDataDeletionService);
   }
 
   @SuppressWarnings("unchecked")

@@ -60,6 +60,8 @@ public class DraftDataDeletionTaskIntegrationTest extends BaseIntegrationTest {
     this.sut =
         new DraftDataDeletionTask(
             applicationRepository,
+            new AuditLogger(),
+            message -> {},
             DRAFT_RETENTION_YEARS_OFFSET,
             new ApplicationDataDeletionService(
                 applicationRepository, eventRepository, systemDrivenEventService));

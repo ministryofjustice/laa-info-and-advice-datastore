@@ -1,6 +1,8 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -22,10 +24,14 @@ import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.jpa.domain.Specification;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
+import uk.gov.justice.laa.ia.datastore.client.SlackClient;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.entity.EligibilityAssessmentEntity;
 import uk.gov.justice.laa.ia.datastore.gateway.ClaimsGateway;
@@ -49,18 +55,90 @@ class DataRetentionDateResolverTaskTests {
 
   @Mock private ClaimsGateway claimsGateway;
   @Mock private ApplicationRepository applicationRepository;
+  @Mock private SlackClient slackClient;
   @Mock private RetentionDateUpdateService retentionDateUpdateService;
 
   private DataRetentionDateResolverTask sut;
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, -1})
+  void rejectsNonPositiveRetentionOffsets(int offset) {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            new DataRetentionDateResolverTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                claimsGateway,
+                offset,
+                1,
+                retentionDateUpdateService))
+        .withMessageContaining("laa.datastore.data-retention.years-offset");
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            new DataRetentionDateResolverTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                claimsGateway,
+                1,
+                offset,
+                retentionDateUpdateService))
+        .withMessageContaining("laa.datastore.data-retention.ineligible-years-offset");
+  }
+
+  @Test
+  void acceptsMinimumPositiveRetentionOffsets() {
+    assertThatCode(() ->
+            new DataRetentionDateResolverTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                claimsGateway,
+                1,
+                1,
+                retentionDateUpdateService))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void resolutionReportsNoClaimAndConcurrentUpdateAsSkipped() {
+    final ApplicationEntity application =
+        applicationWithResults("123456/1", Instant.parse("2026-03-01T10:00:00Z"));
+    when(claimsGateway.getClaims(OFFICE_CODE, "123456/1"))
+        .thenReturn(ApplicationClaimResponse.builder().claims(List.of()).build())
+        .thenReturn(claimResponse(UUID.randomUUID(), CLAIM_UPDATED_ON));
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
+    verify(retentionDateUpdateService).saveAndRecord(any(), anyLong(), any(), any(), any());
+  }
+
+  @Test
+  void successfulResolutionReportsProcessed() {
+    final ApplicationEntity application =
+        applicationWithResults("123456/1", Instant.parse("2026-03-01T10:00:00Z"));
+    when(claimsGateway.getClaims(OFFICE_CODE, "123456/1"))
+        .thenReturn(claimResponse(UUID.randomUUID(), CLAIM_UPDATED_ON));
+    when(retentionDateUpdateService.saveAndRecord(any(), anyLong(), any(), any(), any()))
+        .thenReturn(true);
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_PROCESSED);
+  }
 
   @BeforeEach
   void setUp() {
     this.sut =
         new DataRetentionDateResolverTask(
+            applicationRepository,
+            new AuditLogger(),
+            slackClient,
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,
-            applicationRepository,
             retentionDateUpdateService);
   }
 
@@ -169,6 +247,8 @@ class DataRetentionDateResolverTaskTests {
     verify(retentionDateUpdateService, times(1))
         .saveAndRecord(savedIdCaptor.capture(), anyLong(), any(), any(), any());
     assertThat(savedIdCaptor.getValue()).isEqualTo(succeedingApplication.getId());
+    verify(slackClient)
+        .sendAlert("1 applications failed to process for task DataRetentionDateResolverTask");
   }
 
   @Test
@@ -216,6 +296,8 @@ class DataRetentionDateResolverTaskTests {
         .saveAndRecord(eq(failingApplication.getId()), anyLong(), any(), any(), any());
     verify(retentionDateUpdateService, times(1))
         .saveAndRecord(eq(succeedingApplication.getId()), anyLong(), any(), any(), any());
+    verify(slackClient)
+        .sendAlert("1 applications failed to process for task DataRetentionDateResolverTask");
   }
 
   private static EligibilityAssessmentEntity result(Boolean indication, Instant createdAt) {

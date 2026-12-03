@@ -3,11 +3,12 @@ package uk.gov.justice.laa.ia.datastore.scheduled;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
+import uk.gov.justice.laa.ia.datastore.client.SlackClient;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.gateway.ClaimsGateway;
 import uk.gov.justice.laa.ia.datastore.models.ApplicationClaimResponse;
@@ -23,8 +24,7 @@ import uk.gov.justice.laa.ia.datastore.specification.ApplicationSpecification;
  */
 @Component
 @Slf4j
-public class DataDeletionTask {
-  private final ApplicationRepository applicationRepository;
+public class DataDeletionTask extends BaseDataTask {
   private final ClaimsGateway claimsGateway;
   private final int dataRetentionYearsOffset;
   private final RetentionDateUpdateService retentionDateUpdateService;
@@ -33,53 +33,38 @@ public class DataDeletionTask {
   /** Constructs the task, binding the configured data retention years offset. */
   public DataDeletionTask(
       ApplicationRepository applicationRepository,
+      AuditLogger auditLogger,
+      SlackClient slackClient,
       ClaimsGateway claimsGateway,
       @Value("${laa.datastore.data-retention.years-offset}") int dataRetentionYearsOffset,
       RetentionDateUpdateService retentionDateUpdateService,
       ApplicationDataDeletionService applicationDataDeletionService) {
-    this.applicationRepository = applicationRepository;
+    super(applicationRepository, auditLogger, slackClient);
     this.claimsGateway = claimsGateway;
-    this.dataRetentionYearsOffset = dataRetentionYearsOffset;
+    this.dataRetentionYearsOffset =
+        requirePositiveOffset(
+            dataRetentionYearsOffset, "laa.datastore.data-retention.years-offset");
     this.retentionDateUpdateService = retentionDateUpdateService;
     this.applicationDataDeletionService = applicationDataDeletionService;
   }
 
+  @Override
+  protected Specification<ApplicationEntity> getApplicationSpecification() {
+    return ApplicationSpecification.findByExpiredDataRetentionDateAndStatus();
+  }
+
   /**
-   * Executes the data deletion process for all completed applications whose data retention date has
-   * expired. Each application is either extended (if claims indicate the retention period has not
-   * really passed) or deleted, each in its own transaction so one failure doesn't prevent others in
-   * the collection from being processed.
+   * Extends the data retention date (if claims indicate the retention period has not really passed)
+   * or deletes the application, each in its own transaction.
    */
-  public void run() {
-    try (var ignored = MDC.putCloseable("correlationId", UUID.randomUUID().toString())) {
-      runInternal();
-    }
-  }
-
-  private void runInternal() {
-    final var applications =
-        applicationRepository.findAll(
-            ApplicationSpecification.findByExpiredDataRetentionDateAndStatus());
-    log.info("Found {} applications with an expired data retention date", applications.size());
-    for (var application : applications) {
-      try {
-        processApplication(application);
-      } catch (Exception e) {
-        log.error(
-            "Error while processing data deletion for application with ID {}, skipping application",
-            application.getId(),
-            e);
-      }
-    }
-  }
-
+  @Override
   @Transactional
-  private void processApplication(ApplicationEntity application) {
+  protected ApplicationResult processApplication(ApplicationEntity application) {
     if (application.hasIneligibleMostRecentResult()) {
       // Ineligible applications never lead to a claim, so there is nothing to extend the date for.
-      applicationDataDeletionService.deleteAndRecord(
-          application.getId(), application.getEtag(), DataDeletionTask.class.getSimpleName());
-      return;
+      return ApplicationResult.fromChanged(
+          applicationDataDeletionService.deleteAndRecord(
+              application.getId(), application.getEtag(), getTaskName()));
     }
 
     final ClaimsModel latestClaim;
@@ -92,7 +77,7 @@ public class DataDeletionTask {
           "Error while fetching claims for application with ID {}, skipping application",
           application.getId(),
           e);
-      return;
+      return ApplicationResult.FAILURE;
     }
 
     if (latestClaim == null) {
@@ -101,23 +86,24 @@ public class DataDeletionTask {
               + " as it should only have been set when a claim was originally found"
               + ", skipping deleting or updating the retention date for application {}",
           application.getId());
-      return;
+      return ApplicationResult.FAILURE;
     }
 
     Instant candidateRetentionDate =
         latestClaim.getUpdatedOn().plus(dataRetentionYearsOffset, ChronoUnit.YEARS).toInstant();
     if (candidateRetentionDate.isAfter(Instant.now())) {
-      retentionDateUpdateService.saveAndRecord(
-          application.getId(),
-          application.getEtag(),
-          application.getDataRetentionDate(),
-          candidateRetentionDate,
-          latestClaim.getClaimId());
-      return;
+      return ApplicationResult.fromChanged(
+          retentionDateUpdateService.saveAndRecord(
+              application.getId(),
+              application.getEtag(),
+              application.getDataRetentionDate(),
+              candidateRetentionDate,
+              latestClaim.getClaimId()));
     }
 
-    applicationDataDeletionService.deleteAndRecord(
-        application.getId(), application.getEtag(), DataDeletionTask.class.getSimpleName());
+    return ApplicationResult.fromChanged(
+        applicationDataDeletionService.deleteAndRecord(
+            application.getId(), application.getEtag(), getTaskName()));
   }
 
   private static ClaimsModel getLatestClaim(ApplicationClaimResponse response) {

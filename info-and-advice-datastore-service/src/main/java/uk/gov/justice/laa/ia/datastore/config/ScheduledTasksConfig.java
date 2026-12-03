@@ -7,17 +7,19 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import uk.gov.justice.laa.ia.datastore.ExcludeFromCodeCoverage;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
+import uk.gov.justice.laa.ia.datastore.client.SlackClient;
 import uk.gov.justice.laa.ia.datastore.gateway.ClaimsGateway;
 import uk.gov.justice.laa.ia.datastore.repository.ApplicationRepository;
 import uk.gov.justice.laa.ia.datastore.scheduled.DataDeletionTask;
 import uk.gov.justice.laa.ia.datastore.scheduled.DataRetentionDateResolverTask;
 import uk.gov.justice.laa.ia.datastore.scheduled.DraftDataDeletionTask;
-import uk.gov.justice.laa.ia.datastore.scheduled.LocalDataDeletionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.LocalDataRetentionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.LocalDraftDataDeletionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.ProdDataDeletionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.ProdDataRetentionScheduler;
-import uk.gov.justice.laa.ia.datastore.scheduled.ProdDraftDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDataRetentionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.local.LocalDraftDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDataDeletionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDataRetentionScheduler;
+import uk.gov.justice.laa.ia.datastore.scheduled.config.prod.ProdDraftDataDeletionScheduler;
 import uk.gov.justice.laa.ia.datastore.service.ApplicationDataDeletionService;
 import uk.gov.justice.laa.ia.datastore.service.RetentionDateUpdateService;
 
@@ -29,17 +31,21 @@ public class ScheduledTasksConfig {
   /** Resolves retention dates for completed applications, based on claims or ineligibility. */
   @Bean
   public DataRetentionDateResolverTask dataRetentionDateResolver(
+      ApplicationRepository applicationRepository,
+      AuditLogger auditLogger,
+      SlackClient slackClient,
       ClaimsGateway claimsGateway,
       @Value("${laa.datastore.data-retention.years-offset}") int dataRetentionYearsOffset,
       @Value("${laa.datastore.data-retention.ineligible-years-offset}")
           int ineligibleRetentionYearsOffset,
-      ApplicationRepository applicationRepository,
       RetentionDateUpdateService retentionDateUpdateService) {
     return new DataRetentionDateResolverTask(
+        applicationRepository,
+        auditLogger,
+        slackClient,
         claimsGateway,
         dataRetentionYearsOffset,
         ineligibleRetentionYearsOffset,
-        applicationRepository,
         retentionDateUpdateService);
   }
 
@@ -51,12 +57,16 @@ public class ScheduledTasksConfig {
   @Profile("local")
   public DataDeletionTask dataDeletionTask(
       ApplicationRepository applicationRepository,
+      AuditLogger auditLogger,
+      SlackClient slackClient,
       ClaimsGateway claimsGateway,
       @Value("${laa.datastore.data-retention.years-offset}") int dataRetentionYearsOffset,
       RetentionDateUpdateService retentionDateUpdateService,
       ApplicationDataDeletionService applicationDataDeletionService) {
     return new DataDeletionTask(
         applicationRepository,
+        auditLogger,
+        slackClient,
         claimsGateway,
         dataRetentionYearsOffset,
         retentionDateUpdateService,
