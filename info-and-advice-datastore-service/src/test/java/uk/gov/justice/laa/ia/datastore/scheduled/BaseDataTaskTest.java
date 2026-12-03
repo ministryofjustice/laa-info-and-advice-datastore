@@ -83,7 +83,7 @@ class BaseDataTaskTest {
     verify(repository).findAll(specification);
     verifyNoInteractions(slackClient);
     assertLog(Level.INFO, "Found 2 applications for task TestTask");
-    assertLog(Level.INFO, "Number of applications processed: 2");
+    assertLog(Level.INFO, "Number of applications processed[TestTask]: 2");
     assertAudit("success", 2, 0, 0);
   }
 
@@ -96,7 +96,7 @@ class BaseDataTaskTest {
     assertThat(processed).isEmpty();
     verifyNoInteractions(slackClient);
     assertLog(Level.INFO, "Found 0 applications for task TestTask");
-    assertLog(Level.INFO, "Number of applications processed: 0");
+    assertLog(Level.INFO, "Number of applications processed[TestTask]: 0");
     assertAudit("success", 0, 0, 0);
   }
 
@@ -119,7 +119,7 @@ class BaseDataTaskTest {
     assertThat(processed).containsExactly(second);
     assertLog(Level.ERROR, "Error processing application " + first.getId() + " for task TestTask");
     assertLog(Level.ERROR, "Error processing application " + third.getId() + " for task TestTask");
-    assertLog(Level.INFO, "Number of applications processed: 1");
+    assertLog(Level.INFO, "Number of applications processed[TestTask]: 1");
     verify(slackClient).sendAlert("2 applications failed to process for task TestTask");
     assertAudit("failure", 1, 0, 2);
   }
@@ -147,9 +147,9 @@ class BaseDataTaskTest {
           .run();
     }
 
-    assertLog(Level.INFO, "Number of applications processed: 1");
-    assertLog(Level.INFO, "Number of applications skipped: 1");
-    assertLog(Level.INFO, "Number of applications failed: 1");
+    assertLog(Level.INFO, "Number of applications processed[TestTask]: 1");
+    assertLog(Level.INFO, "Number of applications skipped[TestTask]: 1");
+    assertLog(Level.INFO, "Number of applications failed[TestTask]: 1");
     assertMetric(metrics, "scheduled.task.applications.processed", 1.0);
     assertMetric(metrics, "scheduled.task.applications.skipped", 1.0);
     assertMetric(metrics, "scheduled.task.applications.failed", 1.0);
@@ -175,7 +175,7 @@ class BaseDataTaskTest {
 
     assertThat(processed).isEmpty();
     assertLog(Level.ERROR, "Error fetching applications for task TestTask");
-    assertLog(Level.INFO, "Number of applications processed: 0");
+    assertLog(Level.INFO, "Number of applications processed[TestTask]: 0");
     verify(slackClient).sendAlert("Error fetching applications for task TestTask: database down");
     assertAudit("failure", 0, 0, 0);
   }

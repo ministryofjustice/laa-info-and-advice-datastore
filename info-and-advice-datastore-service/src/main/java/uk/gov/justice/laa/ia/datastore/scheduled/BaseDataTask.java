@@ -53,9 +53,9 @@ public abstract class BaseDataTask {
         log.error("Task {} failed with exception", taskName, e);
         return;
       }
-      log.info("Number of applications processed: {}", result.processed());
-      log.info("Number of applications skipped: {}", result.skipped());
-      log.info("Number of applications failed: {}", result.failedCount());
+      log.info("Number of applications processed[{}]: {}", getTaskName(), result.processed());
+      log.info("Number of applications skipped[{}]: {}", getTaskName(), result.skipped());
+      log.info("Number of applications failed[{}]: {}", getTaskName(), result.failedCount());
       recordOutcomeMetrics(taskName, result);
       auditLogger.task(
           AuditAction.TASK_COMPLETED,
