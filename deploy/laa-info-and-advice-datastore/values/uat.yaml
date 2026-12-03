@@ -197,7 +197,7 @@ metabase:
   image:
     repository: metabase/metabase
     pullPolicy: IfNotPresent
-    tag: v0.63.18@sha256:1160b570cb11c107bce00e71293552df8a8363e01a32c2c7a048cee002dc8a73
+    tag: v0.63.22@sha256:c8677c9cab17a39b7167f04e0bec57c0cfa5d55906d8ba0a0408f55c417a4e4a
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 10000
