@@ -1,6 +1,8 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,6 +25,8 @@ import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -48,6 +52,32 @@ class DraftDataDeletionTaskTests {
   @Mock private ApplicationDataDeletionService applicationDataDeletionService;
 
   private DraftDataDeletionTask sut;
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, -1})
+  void rejectsNonPositiveDraftRetentionOffset(int offset) {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            new DraftDataDeletionTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                offset,
+                applicationDataDeletionService))
+        .withMessageContaining("laa.datastore.data-retention.draft-years-offset");
+  }
+
+  @Test
+  void acceptsMinimumPositiveDraftRetentionOffset() {
+    assertThatCode(() ->
+            new DraftDataDeletionTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                1,
+                applicationDataDeletionService))
+        .doesNotThrowAnyException();
+  }
 
   @Test
   void deletionReturnsServiceChangeResult() {

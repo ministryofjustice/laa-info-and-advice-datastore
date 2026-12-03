@@ -30,6 +30,13 @@ public abstract class BaseDataTask {
   private final AuditLogger auditLogger;
   private final SlackClient slackClient;
 
+  protected static int requirePositiveOffset(int value, String property) {
+    if (value <= 0) {
+      throw new IllegalArgumentException(property + " must be greater than zero");
+    }
+    return value;
+  }
+
   /**
    * Runs the task, isolating failures when processing individual applications. The completion audit
    * records separate processed, skipped and failed counts.

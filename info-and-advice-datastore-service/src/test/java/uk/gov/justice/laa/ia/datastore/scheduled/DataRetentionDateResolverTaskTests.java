@@ -1,6 +1,8 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -22,6 +24,8 @@ import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -55,6 +59,47 @@ class DataRetentionDateResolverTaskTests {
   @Mock private RetentionDateUpdateService retentionDateUpdateService;
 
   private DataRetentionDateResolverTask sut;
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, -1})
+  void rejectsNonPositiveRetentionOffsets(int offset) {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            new DataRetentionDateResolverTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                claimsGateway,
+                offset,
+                1,
+                retentionDateUpdateService))
+        .withMessageContaining("laa.datastore.data-retention.years-offset");
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            new DataRetentionDateResolverTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                claimsGateway,
+                1,
+                offset,
+                retentionDateUpdateService))
+        .withMessageContaining("laa.datastore.data-retention.ineligible-years-offset");
+  }
+
+  @Test
+  void acceptsMinimumPositiveRetentionOffsets() {
+    assertThatCode(() ->
+            new DataRetentionDateResolverTask(
+                applicationRepository,
+                new AuditLogger(),
+                slackClient,
+                claimsGateway,
+                1,
+                1,
+                retentionDateUpdateService))
+        .doesNotThrowAnyException();
+  }
 
   @Test
   void resolutionReportsNoClaimAndConcurrentUpdateAsSkipped() {

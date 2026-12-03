@@ -41,7 +41,9 @@ public class DataDeletionTask extends BaseDataTask {
       ApplicationDataDeletionService applicationDataDeletionService) {
     super(applicationRepository, auditLogger, slackClient);
     this.claimsGateway = claimsGateway;
-    this.dataRetentionYearsOffset = dataRetentionYearsOffset;
+    this.dataRetentionYearsOffset =
+        requirePositiveOffset(
+            dataRetentionYearsOffset, "laa.datastore.data-retention.years-offset");
     this.retentionDateUpdateService = retentionDateUpdateService;
     this.applicationDataDeletionService = applicationDataDeletionService;
   }

@@ -31,7 +31,9 @@ public class DraftDataDeletionTask extends BaseDataTask {
       @Value("${laa.datastore.data-retention.draft-years-offset}") int draftRetentionYearsOffset,
       ApplicationDataDeletionService applicationDataDeletionService) {
     super(applicationRepository, auditLogger, slackClient);
-    this.draftRetentionYearsOffset = draftRetentionYearsOffset;
+    this.draftRetentionYearsOffset =
+        requirePositiveOffset(
+            draftRetentionYearsOffset, "laa.datastore.data-retention.draft-years-offset");
     this.applicationDataDeletionService = applicationDataDeletionService;
   }
 

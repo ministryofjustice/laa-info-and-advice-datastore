@@ -43,8 +43,12 @@ public class DataRetentionDateResolverTask extends BaseDataTask {
       RetentionDateUpdateService retentionDateUpdateService) {
     super(applicationRepository, auditLogger, slackClient);
     this.claimsGateway = claimsGateway;
-    this.dataRetentionYearsOffset = dataRetentionYearsOffset;
-    this.ineligibleRetentionYearsOffset = ineligibleRetentionYearsOffset;
+    this.dataRetentionYearsOffset =
+        requirePositiveOffset(
+            dataRetentionYearsOffset, "laa.datastore.data-retention.years-offset");
+    this.ineligibleRetentionYearsOffset =
+        requirePositiveOffset(
+            ineligibleRetentionYearsOffset, "laa.datastore.data-retention.ineligible-years-offset");
     this.retentionDateUpdateService = retentionDateUpdateService;
   }
 
