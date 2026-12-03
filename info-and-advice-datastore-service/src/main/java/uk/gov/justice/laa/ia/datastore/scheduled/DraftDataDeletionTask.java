@@ -43,8 +43,9 @@ public class DraftDataDeletionTask extends BaseDataTask {
   }
 
   @Override
-  protected void processApplication(ApplicationEntity application) {
-    applicationDataDeletionService.deleteAndRecord(
-        application.getId(), application.getEtag(), getTaskName());
+  protected ApplicationResult processApplication(ApplicationEntity application) {
+    return ApplicationResult.fromChanged(
+        applicationDataDeletionService.deleteAndRecord(
+            application.getId(), application.getEtag(), getTaskName()));
   }
 }

@@ -22,7 +22,10 @@ public abstract class BaseDataTask {
   private final AuditLogger auditLogger;
   private final SlackClient slackClient;
 
-  /** Runs the task, isolating failures when processing individual applications. */
+  /**
+   * Runs the task, isolating failures when processing individual applications. The completion audit
+   * records separate processed, skipped and failed counts.
+   */
   public void run() {
     try (var ignored = MDC.putCloseable("correlationId", UUID.randomUUID().toString())) {
       String taskName = getTaskName();
@@ -36,11 +39,15 @@ public abstract class BaseDataTask {
         return;
       }
       log.info("Number of applications processed: {}", result.processed());
+      log.info("Number of applications skipped: {}", result.skipped());
       auditLogger.task(
           AuditAction.TASK_COMPLETED,
           taskName,
           result.failed() ? Outcome.FAILURE : Outcome.SUCCESS,
-          Map.of("processed", result.processed(), "failed", result.failedCount()));
+          Map.of(
+              "processed", result.processed(),
+              "skipped", result.skipped(),
+              "failed", result.failedCount()));
     }
   }
 
@@ -53,15 +60,25 @@ public abstract class BaseDataTask {
       log.error("Error fetching applications for task {}", getTaskName(), e);
       slackClient.sendAlert(
           "Error fetching applications for task " + getTaskName() + ": " + e.getMessage());
-      return new TaskResult(0, 0, true);
+      return new TaskResult(0, 0, 0, true);
     }
 
     int numberOfApplicationsFailedToProcess = 0;
     int numberOfApplicationsProcessed = 0;
+    int numberOfApplicationsSkipped = 0;
     for (ApplicationEntity application : applications) {
       try {
-        processApplication(application);
-        numberOfApplicationsProcessed++;
+        ApplicationResult result = processApplication(application);
+        switch (result) {
+          case APPLICATION_PROCESSED -> numberOfApplicationsProcessed++;
+          case APPLICATION_SKIPPED -> numberOfApplicationsSkipped++;
+          case FAILURE -> {
+            log.error(
+                "Failed to process application {} for task {}", application.getId(), getTaskName());
+            numberOfApplicationsFailedToProcess++;
+          }
+          default -> throw new IllegalStateException("Unexpected application result: " + result);
+        }
       } catch (Exception e) {
         log.error(
             "Error processing application {} for task {}", application.getId(), getTaskName(), e);
@@ -76,18 +93,31 @@ public abstract class BaseDataTask {
     }
     return new TaskResult(
         numberOfApplicationsProcessed,
+        numberOfApplicationsSkipped,
         numberOfApplicationsFailedToProcess,
         numberOfApplicationsFailedToProcess > 0);
   }
 
   protected abstract Specification<ApplicationEntity> getApplicationSpecification();
 
-  protected abstract void processApplication(ApplicationEntity entity);
+  /** Processes one application; exceptions are also counted as failures. */
+  protected abstract ApplicationResult processApplication(ApplicationEntity entity);
+
+  /** Outcome of processing one application. */
+  protected enum ApplicationResult {
+    APPLICATION_PROCESSED,
+    APPLICATION_SKIPPED,
+    FAILURE;
+
+    static ApplicationResult fromChanged(boolean changed) {
+      return changed ? APPLICATION_PROCESSED : APPLICATION_SKIPPED;
+    }
+  }
 
   /** Name used for logging, auditing and Slack alerts; defaults to the simple class name. */
   protected String getTaskName() {
     return getClass().getSimpleName();
   }
 
-  private record TaskResult(int processed, int failedCount, boolean failed) {}
+  private record TaskResult(int processed, int skipped, int failedCount, boolean failed) {}
 }

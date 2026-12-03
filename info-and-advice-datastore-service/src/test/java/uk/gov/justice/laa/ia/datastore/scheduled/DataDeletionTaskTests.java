@@ -1,5 +1,6 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -128,6 +129,48 @@ class DataDeletionTaskTests {
     verify(retentionDateUpdateService, never())
         .saveAndRecord(any(), anyLong(), any(), any(), any());
     verify(applicationDataDeletionService, never()).deleteAndRecord(any(), anyLong(), any());
+    verify(slackClient).sendAlert("1 applications failed to process for task DataDeletionTask");
+  }
+
+  @Test
+  void ineligibleDeletionReturnsServiceChangeResult() {
+    final ApplicationEntity application =
+        ApplicationEntityGenerator.createWithId(builder ->
+            builder
+                .withDefaultClientDetails()
+                .eligibilityAssessments(
+                    Set.of(
+                        EligibilityAssessmentEntity.builder()
+                            .indication(false)
+                            .createdAt(Instant.now())
+                            .build())));
+    when(applicationDataDeletionService.deleteAndRecord(
+            application.getId(), application.getEtag(), SOURCE))
+        .thenReturn(true, false);
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_PROCESSED);
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
+  }
+
+  @Test
+  void retentionExtensionReturnsServiceChangeResult() {
+    final ApplicationEntity application =
+        ApplicationEntityGenerator.createWithId(builder ->
+            builder.withDefaultClientDetails().ufn("123456/1").providerOfficeCode(OFFICE_CODE));
+    when(claimsGateway.getClaims(OFFICE_CODE, "123456/1"))
+        .thenReturn(
+            ApplicationClaimResponse.builder()
+                .claims(List.of(ClaimsModel.builder().updatedOn(OffsetDateTime.now()).build()))
+                .build());
+    when(retentionDateUpdateService.saveAndRecord(any(), anyLong(), any(), any(), any()))
+        .thenReturn(true, false);
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_PROCESSED);
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
   }
 
   @Test
@@ -238,6 +281,7 @@ class DataDeletionTaskTests {
     verify(retentionDateUpdateService, never())
         .saveAndRecord(any(), anyLong(), any(), any(), any());
     verify(applicationDataDeletionService, never()).deleteAndRecord(any(), anyLong(), any());
+    verify(slackClient).sendAlert("1 applications failed to process for task DataDeletionTask");
   }
 
   @Test

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,7 +76,7 @@ class BaseDataTaskTest {
     verifyNoInteractions(slackClient);
     assertLog(Level.INFO, "Found 2 applications for task TestTask");
     assertLog(Level.INFO, "Number of applications processed: 2");
-    assertAudit("success", 2, 0);
+    assertAudit("success", 2, 0, 0);
   }
 
   @Test
@@ -88,7 +89,7 @@ class BaseDataTaskTest {
     verifyNoInteractions(slackClient);
     assertLog(Level.INFO, "Found 0 applications for task TestTask");
     assertLog(Level.INFO, "Number of applications processed: 0");
-    assertAudit("success", 0, 0);
+    assertAudit("success", 0, 0, 0);
   }
 
   @Test
@@ -112,7 +113,42 @@ class BaseDataTaskTest {
     assertLog(Level.ERROR, "Error processing application " + third.getId() + " for task TestTask");
     assertLog(Level.INFO, "Number of applications processed: 1");
     verify(slackClient).sendAlert("2 applications failed to process for task TestTask");
-    assertAudit("failure", 1, 2);
+    assertAudit("failure", 1, 0, 2);
+  }
+
+  @Test
+  void returnedResultsCountProcessedSkippedAndFailedSeparately() {
+    var changed = application();
+    var skipped = application();
+    var failed = application();
+    when(repository.findAll(specification)).thenReturn(List.of(changed, skipped, failed));
+
+    taskWithResults(
+            application -> {
+              if (application == changed) {
+                return BaseDataTask.ApplicationResult.APPLICATION_PROCESSED;
+              }
+              if (application == skipped) {
+                return BaseDataTask.ApplicationResult.APPLICATION_SKIPPED;
+              }
+              return BaseDataTask.ApplicationResult.FAILURE;
+            })
+        .run();
+
+    assertLog(Level.INFO, "Number of applications processed: 1");
+    assertLog(Level.INFO, "Number of applications skipped: 1");
+    verify(slackClient).sendAlert("1 applications failed to process for task TestTask");
+    assertAudit("failure", 1, 1, 1);
+  }
+
+  @Test
+  void skippedApplicationsDoNotFailTaskOrTriggerAlert() {
+    when(repository.findAll(specification)).thenReturn(List.of(application()));
+
+    taskWithResults(entity -> BaseDataTask.ApplicationResult.APPLICATION_SKIPPED).run();
+
+    verifyNoInteractions(slackClient);
+    assertAudit("success", 0, 1, 0);
   }
 
   @Test
@@ -125,7 +161,7 @@ class BaseDataTaskTest {
     assertLog(Level.ERROR, "Error fetching applications for task TestTask");
     assertLog(Level.INFO, "Number of applications processed: 0");
     verify(slackClient).sendAlert("Error fetching applications for task TestTask: database down");
-    assertAudit("failure", 0, 0);
+    assertAudit("failure", 0, 0, 0);
   }
 
   @Test
@@ -143,6 +179,14 @@ class BaseDataTaskTest {
   }
 
   private BaseDataTask baseDataTask(Consumer<ApplicationEntity> processor) {
+    return taskWithResults(entity -> {
+      processor.accept(entity);
+      return BaseDataTask.ApplicationResult.APPLICATION_PROCESSED;
+    });
+  }
+
+  private BaseDataTask taskWithResults(
+      Function<ApplicationEntity, BaseDataTask.ApplicationResult> processor) {
     return new BaseDataTask(repository, new AuditLogger(), slackClient) {
       @Override
       protected Specification<ApplicationEntity> getApplicationSpecification() {
@@ -150,8 +194,8 @@ class BaseDataTaskTest {
       }
 
       @Override
-      protected void processApplication(ApplicationEntity entity) {
-        processor.accept(entity);
+      protected ApplicationResult processApplication(ApplicationEntity entity) {
+        return processor.apply(entity);
       }
 
       @Override
@@ -173,10 +217,11 @@ class BaseDataTaskTest {
         });
   }
 
-  private void assertAudit(String outcome, int processedCount, int failedCount) {
+  private void assertAudit(String outcome, int processedCount, int skippedCount, int failedCount) {
     assertAuditEvents(outcome);
     assertThat(details(auditEvents.list.get(1)))
         .containsEntry("labels.processed", processedCount)
+        .containsEntry("labels.skipped", skippedCount)
         .containsEntry("labels.failed", failedCount);
   }
 

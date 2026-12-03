@@ -57,12 +57,12 @@ public class DataDeletionTask extends BaseDataTask {
    */
   @Override
   @Transactional
-  protected void processApplication(ApplicationEntity application) {
+  protected ApplicationResult processApplication(ApplicationEntity application) {
     if (application.hasIneligibleMostRecentResult()) {
       // Ineligible applications never lead to a claim, so there is nothing to extend the date for.
-      applicationDataDeletionService.deleteAndRecord(
-          application.getId(), application.getEtag(), getTaskName());
-      return;
+      return ApplicationResult.fromChanged(
+          applicationDataDeletionService.deleteAndRecord(
+              application.getId(), application.getEtag(), getTaskName()));
     }
 
     final ClaimsModel latestClaim;
@@ -75,7 +75,7 @@ public class DataDeletionTask extends BaseDataTask {
           "Error while fetching claims for application with ID {}, skipping application",
           application.getId(),
           e);
-      return;
+      return ApplicationResult.FAILURE;
     }
 
     if (latestClaim == null) {
@@ -84,23 +84,24 @@ public class DataDeletionTask extends BaseDataTask {
               + " as it should only have been set when a claim was originally found"
               + ", skipping deleting or updating the retention date for application {}",
           application.getId());
-      return;
+      return ApplicationResult.FAILURE;
     }
 
     Instant candidateRetentionDate =
         latestClaim.getUpdatedOn().plus(dataRetentionYearsOffset, ChronoUnit.YEARS).toInstant();
     if (candidateRetentionDate.isAfter(Instant.now())) {
-      retentionDateUpdateService.saveAndRecord(
-          application.getId(),
-          application.getEtag(),
-          application.getDataRetentionDate(),
-          candidateRetentionDate,
-          latestClaim.getClaimId());
-      return;
+      return ApplicationResult.fromChanged(
+          retentionDateUpdateService.saveAndRecord(
+              application.getId(),
+              application.getEtag(),
+              application.getDataRetentionDate(),
+              candidateRetentionDate,
+              latestClaim.getClaimId()));
     }
 
-    applicationDataDeletionService.deleteAndRecord(
-        application.getId(), application.getEtag(), getTaskName());
+    return ApplicationResult.fromChanged(
+        applicationDataDeletionService.deleteAndRecord(
+            application.getId(), application.getEtag(), getTaskName()));
   }
 
   private static ClaimsModel getLatestClaim(ApplicationClaimResponse response) {

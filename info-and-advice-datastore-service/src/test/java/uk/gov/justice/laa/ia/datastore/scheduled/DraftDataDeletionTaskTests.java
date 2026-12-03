@@ -49,6 +49,20 @@ class DraftDataDeletionTaskTests {
 
   private DraftDataDeletionTask sut;
 
+  @Test
+  void deletionReturnsServiceChangeResult() {
+    final ApplicationEntity application =
+        ApplicationEntityGenerator.createWithId(builder -> builder.withDefaultClientDetails());
+    when(applicationDataDeletionService.deleteAndRecord(
+            application.getId(), application.getEtag(), SOURCE))
+        .thenReturn(true, false);
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_PROCESSED);
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
+  }
+
   @BeforeEach
   void setUp() {
     this.sut =

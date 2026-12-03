@@ -58,26 +58,19 @@ public class DataRetentionDateResolverTask extends BaseDataTask {
    * one failure doesn't prevent others in the collection from being processed.
    */
   @Override
-  protected void processApplication(ApplicationEntity application) {
+  protected ApplicationResult processApplication(ApplicationEntity application) {
     RetentionDateUpdate update = shouldUpdateDataRetentionDate(application);
     if (update.shouldUpdate) {
       Instant previousRetentionDate = application.getDataRetentionDate();
-      try {
-        retentionDateUpdateService.saveAndRecord(
-            application.getId(),
-            application.getEtag(),
-            previousRetentionDate,
-            update.newRetentionDate,
-            update.claimsId());
-        log.debug("Updated data retention date for application with ID {}", application.getId());
-      } catch (Exception e) {
-        log.error(
-            "Error while saving updated data retention date "
-                + "for application with ID {}, skipping application",
-            application.getId(),
-            e);
-      }
+      return ApplicationResult.fromChanged(
+          retentionDateUpdateService.saveAndRecord(
+              application.getId(),
+              application.getEtag(),
+              previousRetentionDate,
+              update.newRetentionDate,
+              update.claimsId()));
     }
+    return ApplicationResult.APPLICATION_SKIPPED;
   }
 
   private record RetentionDateUpdate(
@@ -105,24 +98,14 @@ public class DataRetentionDateResolverTask extends BaseDataTask {
           "Completed application with ID {} has no UFN, skipping application", application.getId());
       return RetentionDateUpdate.noApproval();
     }
-    try {
-      final var response =
-          claimsGateway.getClaims(application.getProviderOfficeCode(), application.getUfn());
-      final var latestClaim = getLatestClaim(response);
-      if (latestClaim != null) {
-        return RetentionDateUpdate.hasApproval(
-            addYears(latestClaim.getUpdatedOn(), dataRetentionYearsOffset),
-            latestClaim.getClaimId());
-      }
-      return RetentionDateUpdate.noApproval();
-    } catch (Exception e) {
-      log.error(
-          "Error while resolving data retention date "
-              + "for application with ID {}, skipping application",
-          application.getId(),
-          e);
-      return RetentionDateUpdate.noApproval();
+    final var response =
+        claimsGateway.getClaims(application.getProviderOfficeCode(), application.getUfn());
+    final var latestClaim = getLatestClaim(response);
+    if (latestClaim != null) {
+      return RetentionDateUpdate.hasApproval(
+          addYears(latestClaim.getUpdatedOn(), dataRetentionYearsOffset), latestClaim.getClaimId());
     }
+    return RetentionDateUpdate.noApproval();
   }
 
   private static Instant addYears(OffsetDateTime from, int years) {

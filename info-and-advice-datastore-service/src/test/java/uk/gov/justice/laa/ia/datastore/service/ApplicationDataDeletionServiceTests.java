@@ -67,7 +67,7 @@ class ApplicationDataDeletionServiceTests {
         .thenReturn(List.of(existingEvent));
 
     // Act
-    sut.deleteAndRecord(application.getId(), 1L, SOURCE);
+    assertThat(sut.deleteAndRecord(application.getId(), 1L, SOURCE)).isTrue();
 
     // Assert
     final ArgumentCaptor<ApplicationEntity> savedCaptor =
@@ -107,7 +107,7 @@ class ApplicationDataDeletionServiceTests {
     when(applicationRepository.findById(application.getId())).thenReturn(Optional.of(application));
 
     // Act
-    sut.deleteAndRecord(application.getId(), 1L, SOURCE);
+    assertThat(sut.deleteAndRecord(application.getId(), 1L, SOURCE)).isFalse();
 
     // Assert
     verify(applicationRepository, never()).save(any());

@@ -56,6 +56,34 @@ class DataRetentionDateResolverTaskTests {
 
   private DataRetentionDateResolverTask sut;
 
+  @Test
+  void resolutionReportsNoClaimAndConcurrentUpdateAsSkipped() {
+    final ApplicationEntity application =
+        applicationWithResults("123456/1", Instant.parse("2026-03-01T10:00:00Z"));
+    when(claimsGateway.getClaims(OFFICE_CODE, "123456/1"))
+        .thenReturn(ApplicationClaimResponse.builder().claims(List.of()).build())
+        .thenReturn(claimResponse(UUID.randomUUID(), CLAIM_UPDATED_ON));
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_SKIPPED);
+    verify(retentionDateUpdateService).saveAndRecord(any(), anyLong(), any(), any(), any());
+  }
+
+  @Test
+  void successfulResolutionReportsProcessed() {
+    final ApplicationEntity application =
+        applicationWithResults("123456/1", Instant.parse("2026-03-01T10:00:00Z"));
+    when(claimsGateway.getClaims(OFFICE_CODE, "123456/1"))
+        .thenReturn(claimResponse(UUID.randomUUID(), CLAIM_UPDATED_ON));
+    when(retentionDateUpdateService.saveAndRecord(any(), anyLong(), any(), any(), any()))
+        .thenReturn(true);
+
+    assertThat(sut.processApplication(application))
+        .isEqualTo(BaseDataTask.ApplicationResult.APPLICATION_PROCESSED);
+  }
+
   @BeforeEach
   void setUp() {
     this.sut =
@@ -174,6 +202,8 @@ class DataRetentionDateResolverTaskTests {
     verify(retentionDateUpdateService, times(1))
         .saveAndRecord(savedIdCaptor.capture(), anyLong(), any(), any(), any());
     assertThat(savedIdCaptor.getValue()).isEqualTo(succeedingApplication.getId());
+    verify(slackClient)
+        .sendAlert("1 applications failed to process for task DataRetentionDateResolverTask");
   }
 
   @Test
@@ -221,6 +251,8 @@ class DataRetentionDateResolverTaskTests {
         .saveAndRecord(eq(failingApplication.getId()), anyLong(), any(), any(), any());
     verify(retentionDateUpdateService, times(1))
         .saveAndRecord(eq(succeedingApplication.getId()), anyLong(), any(), any(), any());
+    verify(slackClient)
+        .sendAlert("1 applications failed to process for task DataRetentionDateResolverTask");
   }
 
   private static EligibilityAssessmentEntity result(Boolean indication, Instant createdAt) {
