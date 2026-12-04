@@ -36,9 +36,10 @@ public class RetentionDateUpdateService {
    * it was read by the caller, the update is skipped rather than overwriting a concurrent change.
    *
    * @param claimsId the claim the date was derived from, or null when the date isn't claim-based
+   * @return true if the update was recorded, false if it was skipped due to an eTag change
    */
   @Transactional(Transactional.TxType.REQUIRES_NEW)
-  public void saveAndRecord(
+  public boolean saveAndRecord(
       UUID applicationId,
       long expectedEtag,
       Instant previousRetentionDate,
@@ -56,7 +57,7 @@ public class RetentionDateUpdateService {
           applicationId,
           expectedEtag,
           application.getEtag());
-      return;
+      return false;
     }
 
     ObjectNode dataRetentionDate =
@@ -73,5 +74,6 @@ public class RetentionDateUpdateService {
         application.getProviderFirmCode(),
         DataRetentionDateResolverTask.class.getSimpleName(),
         applicationId);
+    return true;
   }
 }

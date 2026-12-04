@@ -48,7 +48,8 @@ class RetentionDateUpdateServiceTests {
     when(applicationRepository.findById(application.getId())).thenReturn(Optional.of(application));
 
     // Act
-    sut.saveAndRecord(application.getId(), 1L, null, newRetentionDate, claimsId);
+    assertThat(sut.saveAndRecord(application.getId(), 1L, null, newRetentionDate, claimsId))
+        .isTrue();
 
     // Assert
     final ArgumentCaptor<ApplicationEntity> savedCaptor =
@@ -113,7 +114,8 @@ class RetentionDateUpdateServiceTests {
     when(applicationRepository.findById(application.getId())).thenReturn(Optional.of(application));
 
     // Act
-    sut.saveAndRecord(application.getId(), 1L, null, Instant.now(), UUID.randomUUID());
+    assertThat(sut.saveAndRecord(application.getId(), 1L, null, Instant.now(), UUID.randomUUID()))
+        .isFalse();
 
     // Assert
     verify(applicationRepository, never()).save(any());

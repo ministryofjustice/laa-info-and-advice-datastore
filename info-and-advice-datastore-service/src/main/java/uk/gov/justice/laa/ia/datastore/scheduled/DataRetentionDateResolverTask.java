@@ -6,9 +6,11 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
+import uk.gov.justice.laa.ia.datastore.audit.AuditLogger;
+import uk.gov.justice.laa.ia.datastore.client.SlackClient;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.gateway.ClaimsGateway;
 import uk.gov.justice.laa.ia.datastore.models.ApplicationClaimResponse;
@@ -23,66 +25,56 @@ import uk.gov.justice.laa.ia.datastore.specification.ApplicationSpecification;
  */
 @Component
 @Slf4j
-public class DataRetentionDateResolverTask {
+public class DataRetentionDateResolverTask extends BaseDataTask {
   private final ClaimsGateway claimsGateway;
   private final int dataRetentionYearsOffset;
   private final int ineligibleRetentionYearsOffset;
-  private final ApplicationRepository applicationRepository;
   private final RetentionDateUpdateService retentionDateUpdateService;
 
   /** Constructs the resolver, binding the configured data retention years offsets. */
   public DataRetentionDateResolverTask(
+      ApplicationRepository applicationRepository,
+      AuditLogger auditLogger,
+      SlackClient slackClient,
       ClaimsGateway claimsGateway,
       @Value("${laa.datastore.data-retention.years-offset}") int dataRetentionYearsOffset,
       @Value("${laa.datastore.data-retention.ineligible-years-offset}")
           int ineligibleRetentionYearsOffset,
-      ApplicationRepository applicationRepository,
       RetentionDateUpdateService retentionDateUpdateService) {
+    super(applicationRepository, auditLogger, slackClient);
     this.claimsGateway = claimsGateway;
-    this.dataRetentionYearsOffset = dataRetentionYearsOffset;
-    this.ineligibleRetentionYearsOffset = ineligibleRetentionYearsOffset;
-    this.applicationRepository = applicationRepository;
+    this.dataRetentionYearsOffset =
+        requirePositiveOffset(
+            dataRetentionYearsOffset, "laa.datastore.data-retention.years-offset");
+    this.ineligibleRetentionYearsOffset =
+        requirePositiveOffset(
+            ineligibleRetentionYearsOffset, "laa.datastore.data-retention.ineligible-years-offset");
     this.retentionDateUpdateService = retentionDateUpdateService;
   }
 
-  /**
-   * Executes the data retention date resolution process for all applications missing a retention
-   * date. Invoked by a profile-specific scheduler bean rather than scheduled directly. Each
-   * application is saved and recorded in its own transaction so one failure doesn't prevent others
-   * in the collection from being processed.
-   */
-  public void run() {
-    try (var ignored = MDC.putCloseable("correlationId", UUID.randomUUID().toString())) {
-      runInternal();
-    }
+  @Override
+  protected Specification<ApplicationEntity> getApplicationSpecification() {
+    return ApplicationSpecification.findByMissingDataRetentionDateAndStatus();
   }
 
-  private void runInternal() {
-    final var applications =
-        applicationRepository.findAll(
-            ApplicationSpecification.findByMissingDataRetentionDateAndStatus());
-    log.info("Found {} applications missing a retention date", applications.size());
-    for (var application : applications) {
-      RetentionDateUpdate update = shouldUpdateDataRetentionDate(application);
-      if (update.shouldUpdate) {
-        Instant previousRetentionDate = application.getDataRetentionDate();
-        try {
+  /**
+   * Resolves and saves the retention date for an application missing one, in its own transaction so
+   * one failure doesn't prevent others in the collection from being processed.
+   */
+  @Override
+  protected ApplicationResult processApplication(ApplicationEntity application) {
+    RetentionDateUpdate update = shouldUpdateDataRetentionDate(application);
+    if (update.shouldUpdate) {
+      Instant previousRetentionDate = application.getDataRetentionDate();
+      return ApplicationResult.fromChanged(
           retentionDateUpdateService.saveAndRecord(
               application.getId(),
               application.getEtag(),
               previousRetentionDate,
               update.newRetentionDate,
-              update.claimsId());
-          log.debug("Updated data retention date for application with ID {}", application.getId());
-        } catch (Exception e) {
-          log.error(
-              "Error while saving updated data retention date "
-                  + "for application with ID {}, skipping application",
-              application.getId(),
-              e);
-        }
-      }
+              update.claimsId()));
     }
+    return ApplicationResult.APPLICATION_SKIPPED;
   }
 
   private record RetentionDateUpdate(
@@ -110,24 +102,14 @@ public class DataRetentionDateResolverTask {
           "Completed application with ID {} has no UFN, skipping application", application.getId());
       return RetentionDateUpdate.noApproval();
     }
-    try {
-      final var response =
-          claimsGateway.getClaims(application.getProviderOfficeCode(), application.getUfn());
-      final var latestClaim = getLatestClaim(response);
-      if (latestClaim != null) {
-        return RetentionDateUpdate.hasApproval(
-            addYears(latestClaim.getUpdatedOn(), dataRetentionYearsOffset),
-            latestClaim.getClaimId());
-      }
-      return RetentionDateUpdate.noApproval();
-    } catch (Exception e) {
-      log.error(
-          "Error while resolving data retention date "
-              + "for application with ID {}, skipping application",
-          application.getId(),
-          e);
-      return RetentionDateUpdate.noApproval();
+    final var response =
+        claimsGateway.getClaims(application.getProviderOfficeCode(), application.getUfn());
+    final var latestClaim = getLatestClaim(response);
+    if (latestClaim != null) {
+      return RetentionDateUpdate.hasApproval(
+          addYears(latestClaim.getUpdatedOn(), dataRetentionYearsOffset), latestClaim.getClaimId());
     }
+    return RetentionDateUpdate.noApproval();
   }
 
   private static Instant addYears(OffsetDateTime from, int years) {

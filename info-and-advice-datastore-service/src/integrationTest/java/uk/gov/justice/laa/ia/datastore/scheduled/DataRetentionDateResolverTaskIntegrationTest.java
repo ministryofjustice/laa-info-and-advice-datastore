@@ -40,10 +40,12 @@ public class DataRetentionDateResolverTaskIntegrationTest extends BaseIntegratio
   void setUpResolver() {
     this.sut =
         new DataRetentionDateResolverTask(
+            applicationRepository,
+            new AuditLogger(),
+            message -> {},
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,
-            applicationRepository,
             new RetentionDateUpdateService(
                 applicationRepository,
                 new SystemDrivenEventService(eventRepository, objectMapper, new AuditLogger())));

@@ -155,6 +155,10 @@ controls, runtime requirements and offline tests (`make test-backups`).
 
 ## Data deletion of draft applications
 
+The retention year offsets `DATA_RETENTION_YEARS_OFFSET`, `DRAFT_RETENTION_YEARS_OFFSET` and
+`INELIGIBLE_RETENTION_YEARS_OFFSET` must all be greater than zero. Invalid values prevent
+application startup.
+
 A scheduled job (`DraftDataDeletionTask`) deletes the data of `DRAFT` applications that have not been modified for 2 years. It nulls the PII, soft-deletes the application and records an audit event. Applications already deleted are skipped. Other states are unaffected. The job takes its own ShedLock lock (`draft-data-deletion`), so it can run alongside the completed-application retention jobs, but only one pod runs it at a time. It runs when `schedulers-enabled` is true.
 
 | Variable | Default | Description |

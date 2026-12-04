@@ -66,14 +66,18 @@ public class IneligibleRetentionIntegrationTest extends BaseIntegrationTest {
         new RetentionDateUpdateService(applicationRepository, systemDrivenEventService);
     this.resolver =
         new DataRetentionDateResolverTask(
+            applicationRepository,
+            new AuditLogger(),
+            message -> {},
             claimsGateway,
             RETENTION_YEARS_OFFSET,
             RETENTION_YEARS_OFFSET,
-            applicationRepository,
             retentionDateUpdateService);
     this.deletionTask =
         new DataDeletionTask(
             applicationRepository,
+            new AuditLogger(),
+            message -> {},
             claimsGateway,
             RETENTION_YEARS_OFFSET,
             retentionDateUpdateService,

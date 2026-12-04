@@ -52,9 +52,10 @@ public class ApplicationDataDeletionService {
    * @param applicationId the application to delete data for
    * @param expectedEtag the eTag the caller read the application with
    * @param source the name of the task recorded as the source of the audit event
+   * @return true if the deletion was recorded, false if it was skipped due to an eTag change
    */
   @Transactional(Transactional.TxType.REQUIRES_NEW)
-  public void deleteAndRecord(UUID applicationId, long expectedEtag, String source) {
+  public boolean deleteAndRecord(UUID applicationId, long expectedEtag, String source) {
     ApplicationEntity application =
         applicationRepository
             .findById(applicationId)
@@ -67,7 +68,7 @@ public class ApplicationDataDeletionService {
           applicationId,
           expectedEtag,
           application.getEtag());
-      return;
+      return false;
     }
 
     deleteClientDetailsPii(application.getClientDetails());
@@ -93,6 +94,7 @@ public class ApplicationDataDeletionService {
         application.getProviderFirmCode(),
         source,
         applicationId);
+    return true;
   }
 
   private void deleteClientDetailsPii(ClientDetailsEntity clientDetails) {
