@@ -18,6 +18,7 @@ env:
   SENTRY_ENABLED: "true"
   SENTRY_LOGS_ENABLED: "true"
   SENTRY_TRACES_SAMPLE_RATE: "0.01"
+  DATA_RETENTION_SCHEDULERS_ENABLED: "true"
   CLAIMS_API_MODE: "live"
   CLAIMS_API_URL: "http://laa-data-claims-api.laa-data-claims-api-prod.svc.cluster.local:8080"
 
@@ -200,7 +201,7 @@ metabase:
   image:
     repository: metabase/metabase
     pullPolicy: IfNotPresent
-    tag: v0.63.18@sha256:1160b570cb11c107bce00e71293552df8a8363e01a32c2c7a048cee002dc8a73
+    tag: v0.63.22@sha256:c8677c9cab17a39b7167f04e0bec57c0cfa5d55906d8ba0a0408f55c417a4e4a
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 10000
@@ -245,6 +246,10 @@ metabase:
         # Metabase native SQL queries are POSTed to /api/dataset and are blocked by the OWASP
         # CRS SQL injection rules. Log only for this path; the IP allow rule above still applies.
         SecRule REQUEST_URI "@beginsWith /api/dataset" "id:1002,phase:1,pass,nolog,ctl:ruleEngine=DetectionOnly"
+        # The Metabase generic type/* marker in result metadata is a libinjection false positive.
+        SecRuleUpdateTargetById 942100 "!ARGS:/^json\.result_metadata\.array_[0-9]+\.base_type$/"
+        SecRuleUpdateTargetById 942100 "!ARGS:/^json\.result_metadata\.array_[0-9]+\.effective_type$/"
+        SecRuleUpdateTargetById 942100 "!ARGS:/^json\.result_metadata\.array_[0-9]+\.field_ref\.array_[0-9]+\.base-type$/"
         # Native SQL is expected; rule 932235 also flags SQL JOIN as a shell command.
         SecRule REQUEST_METHOD "@streq POST" "id:1003,phase:1,pass,nolog,chain"
           SecRule REQUEST_URI "@rx ^/api/card(?:\?.*)?$" "ctl:ruleRemoveTargetByTag=attack-sqli;ARGS:json.dataset_query.stages.array_0.native,ctl:ruleRemoveTargetById=932235;ARGS:json.dataset_query.stages.array_0.native,ctl:ruleRemoveTargetByTag=attack-sqli;ARGS:json.dataset_query.native.query"
@@ -254,3 +259,12 @@ metabase:
         # Dashboard saves use PUT too; retain all request-body inspection.
         SecRule REQUEST_METHOD "@streq PUT" "id:1005,phase:1,pass,nolog,chain"
           SecRule REQUEST_URI "@rx ^/api/dashboard/[0-9]+(?:\?.*)?$" "ctl:ruleRemoveById=911100"
+        # Password updates use PUT too; retain all request-body inspection.
+        SecRule REQUEST_METHOD "@streq PUT" "id:1006,phase:1,pass,nolog,chain"
+          SecRule REQUEST_URI "@rx ^/api/user/[0-9]+/password(?:\?.*)?$" "ctl:ruleRemoveById=911100"
+        # API key revocation uses DELETE; retain all other inspection.
+        SecRule REQUEST_METHOD "@streq DELETE" "id:1007,phase:1,pass,nolog,chain"
+          SecRule REQUEST_URI "@rx ^/api/api-key/[0-9]+(?:\?.*)?$" "ctl:ruleRemoveById=911100"
+        # User profile updates use PUT; retain all request-body inspection.
+        SecRule REQUEST_METHOD "@streq PUT" "id:1008,phase:1,pass,nolog,chain"
+          SecRule REQUEST_URI "@rx ^/api/user/[0-9]+(?:\?.*)?$" "ctl:ruleRemoveById=911100"

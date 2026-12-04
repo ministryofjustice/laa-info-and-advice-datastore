@@ -52,10 +52,12 @@ class DataRetentionDateResolverTaskUatIntegrationTest extends BaseIntegrationTes
                 Duration.ofSeconds(30)));
     this.sut =
         new DataRetentionDateResolverTask(
+            applicationRepository,
+            new AuditLogger(),
+            message -> {},
             gateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,
-            applicationRepository,
             new RetentionDateUpdateService(
                 applicationRepository,
                 new SystemDrivenEventService(eventRepository, objectMapper, new AuditLogger())));

@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -132,6 +133,16 @@ class BackupChartTests(unittest.TestCase):
                     args = pod["containers"][0]["args"]
                     self.assertEqual(args[args.index("--tier") + 1], tier)
                     self.assertEqual(args[args.index("--creation-enabled") + 1], "false")
+                    env = {item["name"]: item for item in pod["containers"][0]["env"]}
+                    self.assertEqual(env["BACKUP_SENTRY_SCHEDULE"]["value"], spec["schedule"])
+
+    def test_enabled_schedules_explicitly_clear_manual_suspension(self):
+        for environment in ("uat", "staging", "production"):
+            with self.subTest(environment=environment):
+                jobs = [r for r in self.resources(environment=environment) if r["kind"] == "CronJob"]
+                self.assertEqual(len(jobs), 2)
+                for job in jobs:
+                    self.assertIs(job["spec"]["suspend"], False)
 
     def test_creation_enabled_preserves_application_and_uses_environment_identity(self):
         for environment, env in (("uat", "uat"), ("staging", "staging"), ("production", "prod")):
@@ -152,6 +163,8 @@ class BackupChartTests(unittest.TestCase):
                     args = pod["containers"][0]["args"]
                     self.assertEqual(args[args.index("--env") + 1], env)
                     self.assertEqual(args[args.index("--creation-enabled") + 1], "true")
+                    variables = {item["name"]: item for item in pod["containers"][0]["env"]}
+                    self.assertEqual(variables["BACKUP_SENTRY_SCHEDULE"]["value"], job["spec"]["schedule"])
 
     def test_mounted_script_and_command_pass_only_required_source_identification(self):
         resources = self.resources(**{"backups.backupAndPruneSchedulesEnabled": True, "backups.creationEnabled": False})
@@ -164,7 +177,11 @@ class BackupChartTests(unittest.TestCase):
         variables = {entry["name"]: entry for entry in container["env"]}
         secrets = [entry["valueFrom"]["secretKeyRef"] for entry in container["env"]
                    if "secretKeyRef" in entry.get("valueFrom", {})]
-        self.assertEqual(secrets, [{"name": "rds-postgresql-instance-output", "key": "rds_instance_address"}])
+        self.assertEqual(secrets, [
+            {"name": "rds-postgresql-instance-output", "key": "rds_instance_address"},
+            {"name": "laa-info-and-advice-datastore-sentry", "key": "SENTRY_DSN", "optional": True},
+        ])
+        self.assertEqual(variables["BACKUP_SENTRY_SCHEDULE"]["value"], job["spec"]["schedule"])
         self.assertEqual(
             variables["BACKUP_RUN_ID"]["valueFrom"]["fieldRef"]["fieldPath"],
             "metadata.labels['batch.kubernetes.io/job-name']",
@@ -302,7 +319,7 @@ if os.environ.get("FAIL_FIRST_UPGRADE") == "1" and sys.argv[1] == "upgrade":
 
 
 class ClaimsApiProductionChartTests(unittest.TestCase):
-    def test_production_uses_live_claims_without_enabling_retention_jobs(self):
+    def test_production_uses_live_claims_with_retention_jobs_enabled(self):
         result = render(environment="production")
         self.assertEqual(result.returncode, 0, result.stderr)
         resources = [resource for resource in yaml.safe_load_all(result.stdout) if resource]
@@ -316,7 +333,7 @@ class ClaimsApiProductionChartTests(unittest.TestCase):
         self.assertEqual(env["CLAIMS_API_KEY"]["valueFrom"]["secretKeyRef"], {
             "name": "laa-info-and-advice-datastore-claims-api", "key": "CLAIMS_API_KEY", "optional": True,
         })
-        self.assertEqual(env["DATA_RETENTION_SCHEDULERS_ENABLED"]["value"], "false")
+        self.assertEqual(env["DATA_RETENTION_SCHEDULERS_ENABLED"]["value"], "true")
         policy = next(r for r in resources if r["kind"] == "NetworkPolicy"
                       and r["metadata"]["name"].endswith("-allow-egress-claims-api"))["spec"]
         self.assertTrue(selects(policy["podSelector"], pod["metadata"]["labels"]))
@@ -327,6 +344,74 @@ class ClaimsApiProductionChartTests(unittest.TestCase):
             }}}],
             "ports": [{"port": 8080, "protocol": "TCP"}],
         }])
+
+
+class MetabaseModSecurityChartTests(unittest.TestCase):
+    def test_user_updates_and_api_key_deletions_bypass_only_the_method_rule(self):
+        for environment in ("uat", "staging", "production"):
+            with self.subTest(environment=environment):
+                result = render(environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                resources = [resource for resource in yaml.safe_load_all(result.stdout) if resource]
+                ingress = next(r for r in resources if r["kind"] == "Ingress"
+                               and r["metadata"]["name"].endswith("-metabase"))
+                snippet = ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/modsecurity-snippet"]
+                chains = re.findall(
+                    r'SecRule REQUEST_METHOD "@streq ([A-Z]+)" "id:\d+,phase:1,pass,nolog,chain"\s+'
+                    r'SecRule REQUEST_URI "@rx ([^"]+)" "([^"]+)"',
+                    snippet,
+                )
+                for expected_method, allowed, disallowed in (
+                    ("PUT", "/api/user/123/password",
+                     ("/api/user/123", "/api/user/abc/password", "/api/user/123/password/reset",
+                      "/api/setting/last-used-native-database-id")),
+                    ("PUT", "/api/user/123",
+                     ("/api/user", "/api/user/abc", "/api/user/123/password", "/api/user/123/other",
+                      "/api/setting/last-used-native-database-id")),
+                    ("DELETE", "/api/api-key/123",
+                     ("/api/api-key", "/api/api-key/abc", "/api/api-key/123/other",
+                      "/api/user/123")),
+                ):
+                    rules = [(method, pattern, action) for method, pattern, action in chains
+                             if re.fullmatch(pattern, allowed)]
+                    self.assertEqual(len(rules), 1)
+                    method, pattern, action = rules[0]
+                    self.assertEqual(method, expected_method)
+                    self.assertEqual(action, "ctl:ruleRemoveById=911100")
+                    self.assertRegex(allowed + "?test=1", pattern)
+                    for path in disallowed:
+                        self.assertIsNone(re.fullmatch(pattern, path), path)
+
+    def test_snippets_do_not_break_ingress_nginx_quoting(self):
+        for environment in ("uat", "staging", "production"):
+            with self.subTest(environment=environment):
+                result = render(environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                resources = [resource for resource in yaml.safe_load_all(result.stdout) if resource]
+                ingress = next(r for r in resources if r["kind"] == "Ingress"
+                               and r["metadata"]["name"].endswith("-metabase"))
+                snippet = ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/modsecurity-snippet"]
+                self.assertNotIn("'", snippet, "ingress-nginx wraps ModSecurity snippets in single quotes")
+
+    def test_generic_result_metadata_types_are_excluded_from_libinjection(self):
+        for environment in ("uat", "staging", "production"):
+            with self.subTest(environment=environment):
+                result = render(environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                resources = [resource for resource in yaml.safe_load_all(result.stdout) if resource]
+                ingress = next(r for r in resources if r["kind"] == "Ingress"
+                               and r["metadata"]["name"].endswith("-metabase"))
+                snippet = ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/modsecurity-snippet"]
+                exclusions = re.findall(r'^SecRuleUpdateTargetById 942100 "!ARGS:/(.+)/"$', snippet, re.MULTILINE)
+                self.assertEqual(len(exclusions), 3)
+                for field in ("json.result_metadata.array_0.base_type",
+                              "json.result_metadata.array_12.effective_type",
+                              "json.result_metadata.array_5.field_ref.array_2.base-type"):
+                    self.assertTrue(any(re.fullmatch(pattern, field) for pattern in exclusions), field)
+                for field in ("json.name", "json.dataset_query.native.query",
+                              "json.result_metadata.array_0.name",
+                              "json.other.array_0.base_type"):
+                    self.assertFalse(any(re.fullmatch(pattern, field) for pattern in exclusions), field)
 
 
 class MetabaseGoogleAuthChartTests(unittest.TestCase):
