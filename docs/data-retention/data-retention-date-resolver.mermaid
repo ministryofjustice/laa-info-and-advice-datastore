@@ -1,0 +1,15 @@
+flowchart TD
+    A([DataRetentionDateResolver - Run once a day at midnight]) --> B{Is `application_state` in `COMPLETED`?}
+    B -->|FALSE| D([Skip])
+    B -->|TRUE| E{Is dataRetentionDate populated?}
+    E -->|TRUE| D
+    E -->|FALSE| F{Is most recent eligibilty result marked as ineligible?}
+    F -->|TRUE| J
+    F -->|FALSE| G{Does application have UFN?}
+    G -->|FALSE| D
+    G -->|TRUE| H[Get claims associated with UFN from Claims API]
+    H --> I{Are claims found?}
+    I -->|FALSE| D
+    I -->|TRUE| J
+    J([Set dataRetentionDate based on claim approval date])
+    J --> K([DataDeletionTask will eventually delete data based on dataRetentionDate])

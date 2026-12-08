@@ -1,0 +1,8 @@
+flowchart TD
+    A([DraftDataDeletionTask - Run once a day at midnight]) --> B{Is `application_state` in `DRAFT`}
+    B -->|FALSE| D([Do not delete])
+    B -->|TRUE| E{Is `deleted` set to false}
+    E -->|FALSE| D
+    E -->|TRUE| G([is the modifiedAt < date_now - configured retention period])
+    G -->|FALSE| D
+    G -->|TRUE| H([Delete any PII data])

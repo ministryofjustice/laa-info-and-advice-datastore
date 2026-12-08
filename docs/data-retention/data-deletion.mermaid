@@ -1,0 +1,20 @@
+flowchart TD
+    A([DataDeletionTask - Run once a day at midnight]) --> B{Is `application_state` in `COMPLETED`}
+    B -->|TRUE| C{Is the application's most recent eligibility result ineligible?}
+    B -->|FALSE| Y
+    C -->|FALSE| D{Is dataRetentionDate populated?}
+    C -->|TRUE| Z
+    D -->|FALSE| Y
+    D -->|TRUE| E{Has the dataRetentionDate expired?}
+    E -->|FALSE| Y
+    E -->|TRUE| F[Has the application already been deleted?]
+    F -->|TRUE| Y
+    F -->|FALSE| G[Get claims associated with UFN from Claims API]
+    G --> I{Are there any claims?}
+    I -->|TRUE| K{is there a newer claims?}
+    K -->|TRUE| L([Update dataRetentionDate using the newer claim's retention date + configured offset])
+    K -->|FALSE| Z
+    I -->|FALSE| X
+    X([ERROR: application should not lose claims as they are required to have a retention date]) --> Y
+    Y([Skip application])
+    Z([Delete application PII data])
