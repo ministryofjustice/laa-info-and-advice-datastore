@@ -1,30 +1,12 @@
 // Transitive dependency overrides for temporary CVE fixes
 
 dependencies {
-    implementation 'ch.qos.logback:logback-core:1.6.8'
-    // logback-classic pinned to match logback-core; a version mismatch makes Logback dump its
-    // internal bootstrap status log to the console, breaking up the normal log output
-    implementation 'ch.qos.logback:logback-classic:1.6.8'
-    // fix https://security.snyk.io/vuln/SNYK-JAVA-CHQOSLOGBACK-17675439
-    implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.27'
-    // fix https://security.snyk.io/vuln/SNYK-JAVA-ORGAPACHETOMCATEMBED-17732890
-    // fix https://security.snyk.io/vuln/SNYK-JAVA-ORGAPACHETOMCATEMBED-17733746
-    implementation 'org.apache.tomcat.embed:tomcat-embed-websocket:11.0.27'
-    implementation 'org.apache.tomcat.embed:tomcat-embed-el:11.0.27'
-    // fix https://security.snyk.io/vuln/SNYK-JAVA-ORGAPACHETOMCATEMBED-20552494
-    
-    implementation 'com.fasterxml.jackson.core:jackson-core:2.21.7'
-    implementation 'com.fasterxml.jackson.core:jackson-databind:2.22.4'
-    // fix https://security.snyk.io/vuln/SNYK-JAVA-COMFASTERXMLJACKSONCORE-21761837
 
-    // fix https://security.snyk.io/vuln/SNYK-JAVA-COMFASTERXMLJACKSONCORE-20059683
-    implementation 'org.apache.httpcomponents.core5:httpcore5-h2:5.4.3'
-    // fix https://security.snyk.io/vuln/SNYK-JAVA-ORGAPACHEHTTPCOMPONENTSCORE5-17817217
-    implementation 'tools.jackson.core:jackson-core:3.2.3'
-    //fix https://security.snyk.io/vuln/SNYK-JAVA-TOOLSJACKSONCORE-20059180
-    implementation 'tools.jackson.core:jackson-databind:3.1.8'
-    //fix https://security.snyk.io/vuln/SNYK-JAVA-TOOLSJACKSONCORE-21761838
-    
-    // fix for PACT resolution issue
-    implementation 'org.bouncycastle:bcpkix-jdk18on:1.86'
+  implementation 'ch.qos.logback:logback-core:1.6.8'
+  // logback-classic pinned to match logback-core; a version mismatch makes Logback dump its
+  // internal bootstrap status log to the console, breaking up the normal log output
+  implementation 'ch.qos.logback:logback-classic:1.6.8'
+
+  // fix for PACT resolution issue
+  implementation 'org.bouncycastle:bcpkix-jdk18on:1.86'
 }
