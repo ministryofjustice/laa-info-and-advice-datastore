@@ -86,7 +86,8 @@ public abstract class BaseDataTask {
     } catch (Exception e) {
       log.error("Error fetching applications for task {}", getTaskName(), e);
       slackClient.sendAlert(
-          "Error fetching applications for task " + getTaskName() + ": " + e.getMessage());
+          "Error fetching applications for task " + getTaskName() + ": " + e.getMessage(),
+          Map.of("task", getTaskName()));
       return new TaskResult(0, 0, 0, true);
     }
 
@@ -116,7 +117,12 @@ public abstract class BaseDataTask {
       slackClient.sendAlert(
           numberOfApplicationsFailedToProcess
               + " applications failed to process for task "
-              + getTaskName());
+              + getTaskName(),
+          Map.of(
+              "task", getTaskName(),
+              "processed", numberOfApplicationsProcessed,
+              "skipped", numberOfApplicationsSkipped,
+              "failed", numberOfApplicationsFailedToProcess));
     }
     return new TaskResult(
         numberOfApplicationsProcessed,

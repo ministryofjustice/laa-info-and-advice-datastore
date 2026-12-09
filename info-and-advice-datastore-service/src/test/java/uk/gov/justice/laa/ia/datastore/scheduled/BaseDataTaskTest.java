@@ -120,7 +120,10 @@ class BaseDataTaskTest {
     assertLog(Level.ERROR, "Error processing application " + first.getId() + " for task TestTask");
     assertLog(Level.ERROR, "Error processing application " + third.getId() + " for task TestTask");
     assertLog(Level.INFO, "Number of applications processed[TestTask]: 1");
-    verify(slackClient).sendAlert("2 applications failed to process for task TestTask");
+    verify(slackClient)
+        .sendAlert(
+            "2 applications failed to process for task TestTask",
+            Map.of("task", "TestTask", "failed", 2));
     assertAudit("failure", 1, 0, 2);
   }
 
@@ -153,7 +156,10 @@ class BaseDataTaskTest {
     assertMetric(metrics, "scheduled.task.applications.processed", 1.0);
     assertMetric(metrics, "scheduled.task.applications.skipped", 1.0);
     assertMetric(metrics, "scheduled.task.applications.failed", 1.0);
-    verify(slackClient).sendAlert("1 applications failed to process for task TestTask");
+    verify(slackClient)
+        .sendAlert(
+            "1 applications failed to process for task TestTask",
+            Map.of("task", "TestTask", "failed", 1));
     assertAudit("failure", 1, 1, 1);
   }
 
@@ -176,7 +182,10 @@ class BaseDataTaskTest {
     assertThat(processed).isEmpty();
     assertLog(Level.ERROR, "Error fetching applications for task TestTask");
     assertLog(Level.INFO, "Number of applications processed[TestTask]: 0");
-    verify(slackClient).sendAlert("Error fetching applications for task TestTask: database down");
+    verify(slackClient)
+        .sendAlert(
+            "Error fetching applications for task TestTask: database down",
+            Map.of("task", "TestTask"));
     assertAudit("failure", 0, 0, 0);
   }
 
@@ -185,7 +194,9 @@ class BaseDataTaskTest {
     when(repository.findAll(specification)).thenThrow(new IllegalStateException("database down"));
     doThrow(new IllegalStateException("slack unavailable"))
         .when(slackClient)
-        .sendAlert("Error fetching applications for task TestTask: database down");
+        .sendAlert(
+            "Error fetching applications for task TestTask: database down",
+            Map.of("task", "TestTask"));
 
     baseDataTask(processed::add).run();
 

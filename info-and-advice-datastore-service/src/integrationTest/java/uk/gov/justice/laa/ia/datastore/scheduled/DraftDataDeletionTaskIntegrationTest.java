@@ -61,7 +61,7 @@ public class DraftDataDeletionTaskIntegrationTest extends BaseIntegrationTest {
         new DraftDataDeletionTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
             DRAFT_RETENTION_YEARS_OFFSET,
             new ApplicationDataDeletionService(
                 applicationRepository, eventRepository, systemDrivenEventService));

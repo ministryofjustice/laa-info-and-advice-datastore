@@ -68,7 +68,7 @@ public class IneligibleRetentionIntegrationTest extends BaseIntegrationTest {
         new DataRetentionDateResolverTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
             claimsGateway,
             RETENTION_YEARS_OFFSET,
             RETENTION_YEARS_OFFSET,
@@ -77,7 +77,7 @@ public class IneligibleRetentionIntegrationTest extends BaseIntegrationTest {
         new DataDeletionTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
             claimsGateway,
             RETENTION_YEARS_OFFSET,
             retentionDateUpdateService,

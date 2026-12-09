@@ -42,7 +42,7 @@ public class DataRetentionDateResolverTaskIntegrationTest extends BaseIntegratio
         new DataRetentionDateResolverTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,

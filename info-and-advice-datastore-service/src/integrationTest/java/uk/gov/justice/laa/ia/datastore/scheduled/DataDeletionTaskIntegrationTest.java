@@ -44,7 +44,7 @@ public class DataDeletionTaskIntegrationTest extends BaseIntegrationTest {
         new DataDeletionTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             new RetentionDateUpdateService(applicationRepository, systemDrivenEventService),

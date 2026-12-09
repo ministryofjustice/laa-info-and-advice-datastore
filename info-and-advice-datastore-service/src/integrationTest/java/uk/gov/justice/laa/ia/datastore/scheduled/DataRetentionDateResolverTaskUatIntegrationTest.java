@@ -54,7 +54,7 @@ class DataRetentionDateResolverTaskUatIntegrationTest extends BaseIntegrationTes
         new DataRetentionDateResolverTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
             gateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,

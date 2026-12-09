@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.experimental.ExtensionMethod;
@@ -163,7 +164,10 @@ class DataDeletionTaskTests {
     verify(retentionDateUpdateService, never())
         .saveAndRecord(any(), anyLong(), any(), any(), any());
     verify(applicationDataDeletionService, never()).deleteAndRecord(any(), anyLong(), any());
-    verify(slackClient).sendAlert("1 applications failed to process for task DataDeletionTask");
+    verify(slackClient)
+        .sendAlert(
+            "1 applications failed to process for task DataDeletionTask",
+            Map.of("task", "DataDeletionTask", "failed", 1));
   }
 
   @Test
@@ -315,7 +319,10 @@ class DataDeletionTaskTests {
     verify(retentionDateUpdateService, never())
         .saveAndRecord(any(), anyLong(), any(), any(), any());
     verify(applicationDataDeletionService, never()).deleteAndRecord(any(), anyLong(), any());
-    verify(slackClient).sendAlert("1 applications failed to process for task DataDeletionTask");
+    verify(slackClient)
+        .sendAlert(
+            "1 applications failed to process for task DataDeletionTask",
+            Map.of("task", "DataDeletionTask", "failed", 1));
   }
 
   @Test

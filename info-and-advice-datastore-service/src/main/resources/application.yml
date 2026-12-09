@@ -83,6 +83,8 @@ logging:
 
 laa:
   datastore:
+    slack:
+      webhook-url: ${SLACK_WEBHOOK_URL:}
     # In-memory, per-caller rate limit (Resilience4j). Counters are per container instance, so the
     # effective limit scales with the number of running containers.
     rate-limit:
