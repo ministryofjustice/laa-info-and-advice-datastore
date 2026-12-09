@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import jakarta.persistence.EntityNotFoundException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -78,7 +79,7 @@ class ApplicationDataDeletionServiceTests {
     assertThat(saved.getDeletedAt()).isNotNull();
     assertThat(saved.getClientDetails().getFirstName()).isNull();
     assertThat(saved.getClientDetails().getLastName()).isNull();
-    assertThat(saved.getClientDetails().getDateOfBirth()).isNull();
+    assertThat(saved.getClientDetails().getDateOfBirth()).isEqualTo(LocalDate.of(1990, 1, 1));
     assertThat(saved.getClientDetails().getNiNumber()).isNull();
     assertThat(saved.getClientDetails().getAddress().getAddressLine1()).isNull();
     assertThat(saved.getClientDetails().getAddress().getAddressLine2()).isNull();
@@ -172,5 +173,45 @@ class ApplicationDataDeletionServiceTests {
     // Assert
     verify(eventRepository, never()).save(any());
     verify(applicationRepository, times(1)).save(any());
+  }
+
+  @Test
+  void givenDateOfBirthMidYear_thenRetainsOnlyYearAsFirstOfJanuary() {
+    // Arrange
+    final ApplicationEntity application =
+        ApplicationEntityGenerator.createWithId(builder ->
+            builder
+                .clientDetails(
+                    ClientDetailsEntityGenerator.createWithId(
+                        clientBuilder -> clientBuilder.dateOfBirth(LocalDate.of(1985, 7, 23))))
+                .etag(1L));
+    when(applicationRepository.findById(application.getId())).thenReturn(Optional.of(application));
+    when(eventRepository.findByApplicationId(application.getId())).thenReturn(List.of());
+
+    // Act
+    sut.deleteAndRecord(application.getId(), 1L, SOURCE);
+
+    // Assert
+    assertThat(application.getClientDetails().getDateOfBirth()).isEqualTo(LocalDate.of(1985, 1, 1));
+  }
+
+  @Test
+  void givenNullDateOfBirth_thenRemainsNullWithoutError() {
+    // Arrange
+    final ApplicationEntity application =
+        ApplicationEntityGenerator.createWithId(builder ->
+            builder
+                .clientDetails(
+                    ClientDetailsEntityGenerator.createWithId(
+                        clientBuilder -> clientBuilder.dateOfBirth(null)))
+                .etag(1L));
+    when(applicationRepository.findById(application.getId())).thenReturn(Optional.of(application));
+    when(eventRepository.findByApplicationId(application.getId())).thenReturn(List.of());
+
+    // Act
+    assertThat(sut.deleteAndRecord(application.getId(), 1L, SOURCE)).isTrue();
+
+    // Assert
+    assertThat(application.getClientDetails().getDateOfBirth()).isNull();
   }
 }

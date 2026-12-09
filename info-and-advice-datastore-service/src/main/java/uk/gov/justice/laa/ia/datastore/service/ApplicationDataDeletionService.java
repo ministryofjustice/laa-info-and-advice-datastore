@@ -44,10 +44,10 @@ public class ApplicationDataDeletionService {
   }
 
   /**
-   * Re-fetches the application, nulls out its PII data (client details, address, and any related
-   * event history), and marks it as soft-deleted. Committed independently of the caller's
-   * transaction (if any). If the application's eTag has changed since it was read by the caller,
-   * the deletion is skipped rather than overwriting a concurrent change.
+   * Re-fetches the application, nulls out its PII data (client details other than the year of
+   * birth, address, and any related event history), and marks it as soft-deleted. Committed
+   * independently of the caller's transaction (if any). If the application's eTag has changed since
+   * it was read by the caller, the deletion is skipped rather than overwriting a concurrent change.
    *
    * @param applicationId the application to delete data for
    * @param expectedEtag the eTag the caller read the application with
@@ -100,7 +100,11 @@ public class ApplicationDataDeletionService {
   private void deleteClientDetailsPii(ClientDetailsEntity clientDetails) {
     clientDetails.setFirstName(null);
     clientDetails.setLastName(null);
-    clientDetails.setDateOfBirth(null);
+    // Retain only the year of birth so age analytics (mi_reporting.client_details.year_of_birth)
+    // stay continuous. 1 January on a deleted application means "year only", not a real date.
+    if (clientDetails.getDateOfBirth() != null) {
+      clientDetails.setDateOfBirth(clientDetails.getDateOfBirth().withDayOfYear(1));
+    }
     clientDetails.setNiNumber(null);
     AddressEntity address = clientDetails.getAddress();
     if (address != null) {
