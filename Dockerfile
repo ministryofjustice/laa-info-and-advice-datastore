@@ -1,5 +1,5 @@
 # Build stage
-FROM amazoncorretto:25.0.5-alpine@sha256:1124f698f69d2185828dbd1a1ebeb9aee21884ac64bed7af3deeafd20b21a9dc AS builder
+FROM amazoncorretto:26.0.2-alpine@sha256:26a8444c023a7c2ab2608f179581287e3ad333cef246b027c628da099d1b096e AS builder
 
 # Patch known CVEs in base image packages (e.g. zlib) ahead of a new upstream image tag
 RUN apk update && apk upgrade --no-cache
