@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import uk.gov.justice.laa.ia.datastore.entity.ApplicationEntity;
 import uk.gov.justice.laa.ia.datastore.generator.ApplicationEntityBuilderExtensions;
 import uk.gov.justice.laa.ia.datastore.generator.ApplicationEntityGenerator;
+import uk.gov.justice.laa.ia.datastore.generator.ClientDetailsEntityGenerator;
 import uk.gov.justice.laa.ia.datastore.generator.DeclarationEntityGenerator;
 import uk.gov.justice.laa.ia.datastore.utils.BaseIntegrationTest;
 
@@ -66,5 +67,41 @@ class MiReportingIntegrationTest extends BaseIntegrationTest {
             jdbcTemplate.queryForObject(
                 "SELECT has_table_privilege('public.declaration', 'SELECT')", Boolean.class))
         .isFalse();
+  }
+
+  @Test
+  void clientDetailsViewExposesNiNumberPresenceOnly() {
+    ApplicationEntity withNi =
+        applicationRepository.saveAndFlush(
+            ApplicationEntityGenerator.createWithoutId(
+                builder -> builder.withDefaultClientDetails()));
+    ApplicationEntity withoutNi =
+        applicationRepository.saveAndFlush(
+            ApplicationEntityGenerator.createWithoutId(builder ->
+                builder.clientDetails(
+                    ClientDetailsEntityGenerator.createWithoutId(
+                        clientBuilder -> clientBuilder.niNumber(null)))));
+
+    jdbcTemplate.execute("SET LOCAL ROLE mi_reporting_reader");
+    var rows =
+        jdbcTemplate.queryForList(
+            "SELECT * FROM mi_reporting.client_details WHERE id IN (?, ?)",
+            withNi.getClientDetails().getId(),
+            withoutNi.getClientDetails().getId());
+
+    assertThat(rows).hasSize(2);
+    assertThat(rows).allSatisfy(row -> assertThat(row).doesNotContainKey("ni_number"));
+    assertThat(hasNiNumber(rows, withNi)).isTrue();
+    assertThat(hasNiNumber(rows, withoutNi)).isFalse();
+  }
+
+  private static boolean hasNiNumber(
+      java.util.List<java.util.Map<String, Object>> rows, ApplicationEntity application) {
+    return rows.stream()
+        .filter(row -> row.get("id").equals(application.getClientDetails().getId()))
+        .findFirst()
+        .orElseThrow()
+        .get("has_ni_number")
+        .equals(true);
   }
 }
