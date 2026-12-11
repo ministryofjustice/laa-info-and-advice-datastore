@@ -2,6 +2,8 @@ package uk.gov.justice.laa.ia.datastore.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import java.util.Map;
 import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -96,7 +98,7 @@ class MiReportingIntegrationTest extends BaseIntegrationTest {
   }
 
   private static boolean hasNiNumber(
-      java.util.List<java.util.Map<String, Object>> rows, ApplicationEntity application) {
+      List<Map<String, Object>> rows, ApplicationEntity application) {
     return rows.stream()
         .filter(row -> row.get("id").equals(application.getClientDetails().getId()))
         .findFirst()
