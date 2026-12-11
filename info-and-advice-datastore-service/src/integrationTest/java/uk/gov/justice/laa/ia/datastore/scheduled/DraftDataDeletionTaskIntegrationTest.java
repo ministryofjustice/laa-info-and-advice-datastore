@@ -83,7 +83,7 @@ public class DraftDataDeletionTaskIntegrationTest extends BaseIntegrationTest {
     assertNull(savedApplication.getClientDetails().getFirstName());
     assertNull(savedApplication.getClientDetails().getLastName());
     assertNull(savedApplication.getClientDetails().getDateOfBirth());
-    assertNull(savedApplication.getClientDetails().getNiNumber());
+    assertEquals("XXXXXXXXX", savedApplication.getClientDetails().getNiNumber());
 
     final var events = eventRepository.findByApplicationId(application.getId());
     assertEquals(1, events.size());
