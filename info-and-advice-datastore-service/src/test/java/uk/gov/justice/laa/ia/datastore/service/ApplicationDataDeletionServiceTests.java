@@ -79,7 +79,7 @@ class ApplicationDataDeletionServiceTests {
     assertThat(saved.getClientDetails().getFirstName()).isNull();
     assertThat(saved.getClientDetails().getLastName()).isNull();
     assertThat(saved.getClientDetails().getDateOfBirth()).isNull();
-    assertThat(saved.getClientDetails().getNiNumber()).isNull();
+    assertThat(saved.getClientDetails().getNiNumber()).isEqualTo("XXXXXXXXX");
     assertThat(saved.getClientDetails().getAddress().getAddressLine1()).isNull();
     assertThat(saved.getClientDetails().getAddress().getAddressLine2()).isNull();
     assertThat(saved.getClientDetails().getAddress().getTownOrCity()).isNull();
@@ -172,5 +172,25 @@ class ApplicationDataDeletionServiceTests {
     // Assert
     verify(eventRepository, never()).save(any());
     verify(applicationRepository, times(1)).save(any());
+  }
+
+  @Test
+  void givenNullNiNumber_thenRemainsNull() {
+    // Arrange
+    final ApplicationEntity application =
+        ApplicationEntityGenerator.createWithId(builder ->
+            builder
+                .clientDetails(
+                    ClientDetailsEntityGenerator.createWithId(
+                        clientBuilder -> clientBuilder.niNumber(null)))
+                .etag(1L));
+    when(applicationRepository.findById(application.getId())).thenReturn(Optional.of(application));
+    when(eventRepository.findByApplicationId(application.getId())).thenReturn(List.of());
+
+    // Act
+    sut.deleteAndRecord(application.getId(), 1L, SOURCE);
+
+    // Assert
+    assertThat(application.getClientDetails().getNiNumber()).isNull();
   }
 }

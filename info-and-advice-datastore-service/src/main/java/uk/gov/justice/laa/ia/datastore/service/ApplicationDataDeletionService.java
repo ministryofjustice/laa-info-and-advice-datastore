@@ -23,6 +23,12 @@ import uk.gov.justice.laa.ia.datastore.repository.EventRepository;
 @Component
 @Slf4j
 public class ApplicationDataDeletionService {
+  /**
+   * Replaces a deleted NI number so mi_reporting.client_details.has_ni_number stays true. It is a
+   * marker that a number existed, not a real NI number.
+   */
+  static final String DELETED_NI_NUMBER_PLACEHOLDER = "XXXXXXXXX";
+
   private final ApplicationRepository applicationRepository;
   private final EventRepository eventRepository;
   private final SystemDrivenEventService systemDrivenEventService;
@@ -101,7 +107,9 @@ public class ApplicationDataDeletionService {
     clientDetails.setFirstName(null);
     clientDetails.setLastName(null);
     clientDetails.setDateOfBirth(null);
-    clientDetails.setNiNumber(null);
+    if (clientDetails.getNiNumber() != null) {
+      clientDetails.setNiNumber(DELETED_NI_NUMBER_PLACEHOLDER);
+    }
     AddressEntity address = clientDetails.getAddress();
     if (address != null) {
       address.setAddressLine1(null);
