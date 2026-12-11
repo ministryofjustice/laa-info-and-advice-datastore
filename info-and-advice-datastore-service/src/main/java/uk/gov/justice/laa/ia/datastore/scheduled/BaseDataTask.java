@@ -1,5 +1,6 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.sentry.Sentry;
 import io.sentry.SentryAttribute;
@@ -32,13 +33,16 @@ public abstract class BaseDataTask {
   private final AuditLogger auditLogger;
   private final SlackClient slackClient;
   private final MeterRegistry meterRegistry;
+  private Counter processedCounter;
+  private Counter skippedCounter;
+  private Counter failedCounter;
 
   @PostConstruct
   private void registerOutcomeMetrics() {
     String taskName = getTaskName();
-    meterRegistry.counter(PROCESSED_METRIC, "task", taskName);
-    meterRegistry.counter(SKIPPED_METRIC, "task", taskName);
-    meterRegistry.counter(FAILED_METRIC, "task", taskName);
+    processedCounter = meterRegistry.counter(PROCESSED_METRIC, "task", taskName);
+    skippedCounter = meterRegistry.counter(SKIPPED_METRIC, "task", taskName);
+    failedCounter = meterRegistry.counter(FAILED_METRIC, "task", taskName);
   }
 
   protected static int requirePositiveOffset(int value, String property) {
@@ -55,6 +59,7 @@ public abstract class BaseDataTask {
   public void run() {
     try (var ignored = MDC.putCloseable("correlationId", UUID.randomUUID().toString())) {
       String taskName = getTaskName();
+      registerOutcomeMetrics();
       auditLogger.task(AuditAction.TASK_STARTED, taskName, Outcome.SUCCESS, Map.of());
       TaskResult result;
       try {
@@ -90,10 +95,7 @@ public abstract class BaseDataTask {
   }
 
   private TaskResult runInternal() {
-    String taskName = getTaskName();
-    var processedCounter = meterRegistry.counter(PROCESSED_METRIC, "task", taskName);
-    var skippedCounter = meterRegistry.counter(SKIPPED_METRIC, "task", taskName);
-    var failedCounter = meterRegistry.counter(FAILED_METRIC, "task", taskName);
+
     List<ApplicationEntity> applications = List.of();
     try {
       applications = applicationRepository.findAll(getApplicationSpecification());
@@ -101,8 +103,10 @@ public abstract class BaseDataTask {
     } catch (Exception e) {
       log.error("Error fetching applications for task {}", getTaskName(), e);
       slackClient.sendAlert(
-          "Error fetching applications for task " + getTaskName() + ": " + e.getMessage(),
-          Map.of("task", getTaskName()));
+          "Error fetching applications for data retention ",
+          Map.of(
+              "task", getTaskName(),
+              "exception", e.getMessage()));
       return new TaskResult(0, 0, 0, true);
     }
 
@@ -110,35 +114,30 @@ public abstract class BaseDataTask {
     int numberOfApplicationsProcessed = 0;
     int numberOfApplicationsSkipped = 0;
     for (ApplicationEntity application : applications) {
-      ApplicationResult result;
       try {
-        result = processApplication(application);
-        if (result == null) {
-          throw new IllegalStateException("Application result must not be null");
+        ApplicationResult result = processApplication(application);
+        switch (result) {
+          case APPLICATION_PROCESSED -> {
+            numberOfApplicationsProcessed++;
+            processedCounter.increment();
+          }
+          case APPLICATION_SKIPPED -> {
+            numberOfApplicationsSkipped++;
+            skippedCounter.increment();
+          }
+          case FAILURE -> {
+            log.error(
+                "Failed to process application {} for task {}", application.getId(), getTaskName());
+            numberOfApplicationsFailedToProcess++;
+            failedCounter.increment();
+          }
+          default -> throw new IllegalStateException("Unexpected application result: " + result);
         }
       } catch (Exception e) {
         log.error(
             "Error processing application {} for task {}", application.getId(), getTaskName(), e);
         numberOfApplicationsFailedToProcess++;
         failedCounter.increment();
-        continue;
-      }
-      switch (result) {
-        case APPLICATION_PROCESSED -> {
-          numberOfApplicationsProcessed++;
-          processedCounter.increment();
-        }
-        case APPLICATION_SKIPPED -> {
-          numberOfApplicationsSkipped++;
-          skippedCounter.increment();
-        }
-        case FAILURE -> {
-          log.error(
-              "Failed to process application {} for task {}", application.getId(), getTaskName());
-          numberOfApplicationsFailedToProcess++;
-          failedCounter.increment();
-        }
-        default -> throw new IllegalStateException("Unexpected application result: " + result);
       }
     }
     if (numberOfApplicationsFailedToProcess > 0) {

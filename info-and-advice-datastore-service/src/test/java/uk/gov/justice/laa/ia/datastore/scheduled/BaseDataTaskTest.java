@@ -259,8 +259,10 @@ class BaseDataTaskTest {
     assertLog(Level.INFO, "Number of applications processed[TestTask]: 0");
     verify(slackClient)
         .sendAlert(
-            "Error fetching applications for task TestTask: database down",
-            Map.of("task", "TestTask"));
+            "Error fetching applications for data retention ",
+            Map.of(
+                "task", "TestTask",
+                "exception", "database down"));
     assertAudit("failure", 0, 0, 0);
   }
 
@@ -270,8 +272,10 @@ class BaseDataTaskTest {
     doThrow(new IllegalStateException("slack unavailable"))
         .when(slackClient)
         .sendAlert(
-            "Error fetching applications for task TestTask: database down",
-            Map.of("task", "TestTask"));
+            "Error fetching applications for data retention ",
+            Map.of(
+                "task", "TestTask",
+                "exception", "database down"));
 
     baseDataTask(processed::add).run();
 

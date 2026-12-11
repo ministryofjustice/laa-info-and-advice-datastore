@@ -14,10 +14,6 @@ import org.springframework.web.client.RestClientException;
 /** Sends alerts to a Slack incoming webhook. */
 @Slf4j
 public class WebhookSlackClient implements SlackClient {
-  private static final String SOURCE = "info-and-advice-datastore";
-  private static final int HEADER_LIMIT = 150;
-  private static final int SECTION_LIMIT = 3000;
-  private static final int BLOCK_LIMIT = 50;
   private final RestClient restClient;
   private final URI webhookUrl;
 
