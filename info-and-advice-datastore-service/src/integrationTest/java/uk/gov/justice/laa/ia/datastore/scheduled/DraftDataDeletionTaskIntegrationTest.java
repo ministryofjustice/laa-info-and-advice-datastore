@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -62,6 +63,7 @@ public class DraftDataDeletionTaskIntegrationTest extends BaseIntegrationTest {
             applicationRepository,
             new AuditLogger(),
             (message, properties) -> {},
+            new SimpleMeterRegistry(),
             DRAFT_RETENTION_YEARS_OFFSET,
             new ApplicationDataDeletionService(
                 applicationRepository, eventRepository, systemDrivenEventService));

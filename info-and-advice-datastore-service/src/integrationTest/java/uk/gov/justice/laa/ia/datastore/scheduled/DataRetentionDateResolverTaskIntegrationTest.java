@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +44,7 @@ public class DataRetentionDateResolverTaskIntegrationTest extends BaseIntegratio
             applicationRepository,
             new AuditLogger(),
             (message, properties) -> {},
+            new SimpleMeterRegistry(),
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,

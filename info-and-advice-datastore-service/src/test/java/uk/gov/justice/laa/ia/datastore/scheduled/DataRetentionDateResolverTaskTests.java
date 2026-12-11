@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -70,6 +71,7 @@ class DataRetentionDateResolverTaskTests {
                 applicationRepository,
                 new AuditLogger(),
                 slackClient,
+                new SimpleMeterRegistry(),
                 claimsGateway,
                 offset,
                 1,
@@ -81,6 +83,7 @@ class DataRetentionDateResolverTaskTests {
                 applicationRepository,
                 new AuditLogger(),
                 slackClient,
+                new SimpleMeterRegistry(),
                 claimsGateway,
                 1,
                 offset,
@@ -95,6 +98,7 @@ class DataRetentionDateResolverTaskTests {
                 applicationRepository,
                 new AuditLogger(),
                 slackClient,
+                new SimpleMeterRegistry(),
                 claimsGateway,
                 1,
                 1,
@@ -137,6 +141,7 @@ class DataRetentionDateResolverTaskTests {
             applicationRepository,
             new AuditLogger(),
             slackClient,
+            new SimpleMeterRegistry(),
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,
@@ -251,7 +256,11 @@ class DataRetentionDateResolverTaskTests {
     verify(slackClient)
         .sendAlert(
             "1 applications failed to process for task DataRetentionDateResolverTask",
-            Map.of("task", "DataRetentionDateResolverTask", "failed", 1));
+            Map.of(
+                "task", "DataRetentionDateResolverTask",
+                "processed", 0,
+                "skipped", 1,
+                "failed", 1));
   }
 
   @Test
@@ -302,7 +311,11 @@ class DataRetentionDateResolverTaskTests {
     verify(slackClient)
         .sendAlert(
             "1 applications failed to process for task DataRetentionDateResolverTask",
-            Map.of("task", "DataRetentionDateResolverTask", "failed", 1));
+            Map.of(
+                "task", "DataRetentionDateResolverTask",
+                "processed", 0,
+                "skipped", 1,
+                "failed", 1));
   }
 
   private static EligibilityAssessmentEntity result(Boolean indication, Instant createdAt) {

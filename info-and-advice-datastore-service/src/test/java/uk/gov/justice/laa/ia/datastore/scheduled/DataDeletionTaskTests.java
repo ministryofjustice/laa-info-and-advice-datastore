@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -67,6 +68,7 @@ class DataDeletionTaskTests {
                 applicationRepository,
                 new AuditLogger(),
                 slackClient,
+                new SimpleMeterRegistry(),
                 claimsGateway,
                 offset,
                 retentionDateUpdateService,
@@ -81,6 +83,7 @@ class DataDeletionTaskTests {
                 applicationRepository,
                 new AuditLogger(),
                 slackClient,
+                new SimpleMeterRegistry(),
                 claimsGateway,
                 1,
                 retentionDateUpdateService,
@@ -95,6 +98,7 @@ class DataDeletionTaskTests {
             applicationRepository,
             new AuditLogger(),
             slackClient,
+            new SimpleMeterRegistry(),
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             retentionDateUpdateService,
@@ -167,7 +171,11 @@ class DataDeletionTaskTests {
     verify(slackClient)
         .sendAlert(
             "1 applications failed to process for task DataDeletionTask",
-            Map.of("task", "DataDeletionTask", "failed", 1));
+            Map.of(
+                "task", "DataDeletionTask",
+                "processed", 0,
+                "skipped", 0,
+                "failed", 1));
   }
 
   @Test
@@ -322,7 +330,11 @@ class DataDeletionTaskTests {
     verify(slackClient)
         .sendAlert(
             "1 applications failed to process for task DataDeletionTask",
-            Map.of("task", "DataDeletionTask", "failed", 1));
+            Map.of(
+                "task", "DataDeletionTask",
+                "processed", 0,
+                "skipped", 0,
+                "failed", 1));
   }
 
   @Test
