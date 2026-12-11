@@ -3,6 +3,7 @@ package uk.gov.justice.laa.ia.datastore.scheduled;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import lombok.experimental.ExtensionMethod;
@@ -54,7 +55,8 @@ class DataRetentionDateResolverTaskUatIntegrationTest extends BaseIntegrationTes
         new DataRetentionDateResolverTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
+            new SimpleMeterRegistry(),
             gateway,
             DATA_RETENTION_YEARS_OFFSET,
             INELIGIBLE_RETENTION_YEARS_OFFSET,

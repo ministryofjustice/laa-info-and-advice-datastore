@@ -1,5 +1,6 @@
 package uk.gov.justice.laa.ia.datastore.config;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -34,6 +35,7 @@ public class ScheduledTasksConfig {
       ApplicationRepository applicationRepository,
       AuditLogger auditLogger,
       SlackClient slackClient,
+      MeterRegistry meterRegistry,
       ClaimsGateway claimsGateway,
       @Value("${laa.datastore.data-retention.years-offset}") int dataRetentionYearsOffset,
       @Value("${laa.datastore.data-retention.ineligible-years-offset}")
@@ -43,6 +45,7 @@ public class ScheduledTasksConfig {
         applicationRepository,
         auditLogger,
         slackClient,
+        meterRegistry,
         claimsGateway,
         dataRetentionYearsOffset,
         ineligibleRetentionYearsOffset,
@@ -59,6 +62,7 @@ public class ScheduledTasksConfig {
       ApplicationRepository applicationRepository,
       AuditLogger auditLogger,
       SlackClient slackClient,
+      MeterRegistry meterRegistry,
       ClaimsGateway claimsGateway,
       @Value("${laa.datastore.data-retention.years-offset}") int dataRetentionYearsOffset,
       RetentionDateUpdateService retentionDateUpdateService,
@@ -67,6 +71,7 @@ public class ScheduledTasksConfig {
         applicationRepository,
         auditLogger,
         slackClient,
+        meterRegistry,
         claimsGateway,
         dataRetentionYearsOffset,
         retentionDateUpdateService,
