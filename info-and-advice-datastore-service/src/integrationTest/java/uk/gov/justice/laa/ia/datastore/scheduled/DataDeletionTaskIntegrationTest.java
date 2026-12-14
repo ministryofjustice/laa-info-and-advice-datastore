@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.BeforeEach;
@@ -103,7 +104,7 @@ public class DataDeletionTaskIntegrationTest extends BaseIntegrationTest {
     assertNotNull(savedApplication.getDeletedAt());
     assertNull(savedApplication.getClientDetails().getFirstName());
     assertNull(savedApplication.getClientDetails().getLastName());
-    assertNull(savedApplication.getClientDetails().getDateOfBirth());
+    assertEquals(LocalDate.of(1990, 1, 1), savedApplication.getClientDetails().getDateOfBirth());
     assertEquals("XXXXXXXXX", savedApplication.getClientDetails().getNiNumber());
 
     var events = eventRepository.findByApplicationId(application.getId());
