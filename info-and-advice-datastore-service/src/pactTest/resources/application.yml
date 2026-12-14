@@ -34,6 +34,13 @@ laa:
           - dateOfBirth
           - niNumber
 
+# Repeated from main's application.yml - MetricsController needs the prometheus endpoint bean.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+
 spring:
   autoconfigure:
     exclude:
