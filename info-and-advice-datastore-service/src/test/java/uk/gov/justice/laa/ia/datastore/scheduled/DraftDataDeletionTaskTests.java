@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Path;
@@ -62,6 +63,7 @@ class DraftDataDeletionTaskTests {
                 applicationRepository,
                 new AuditLogger(),
                 slackClient,
+                new SimpleMeterRegistry(),
                 offset,
                 applicationDataDeletionService))
         .withMessageContaining("laa.datastore.data-retention.draft-years-offset");
@@ -74,6 +76,7 @@ class DraftDataDeletionTaskTests {
                 applicationRepository,
                 new AuditLogger(),
                 slackClient,
+                new SimpleMeterRegistry(),
                 1,
                 applicationDataDeletionService))
         .doesNotThrowAnyException();
@@ -100,6 +103,7 @@ class DraftDataDeletionTaskTests {
             applicationRepository,
             new AuditLogger(),
             slackClient,
+            new SimpleMeterRegistry(),
             DRAFT_RETENTION_YEARS_OFFSET,
             applicationDataDeletionService);
   }

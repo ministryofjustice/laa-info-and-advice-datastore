@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -68,7 +69,8 @@ public class IneligibleRetentionIntegrationTest extends BaseIntegrationTest {
         new DataRetentionDateResolverTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
+            new SimpleMeterRegistry(),
             claimsGateway,
             RETENTION_YEARS_OFFSET,
             RETENTION_YEARS_OFFSET,
@@ -77,7 +79,8 @@ public class IneligibleRetentionIntegrationTest extends BaseIntegrationTest {
         new DataDeletionTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
+            new SimpleMeterRegistry(),
             claimsGateway,
             RETENTION_YEARS_OFFSET,
             retentionDateUpdateService,

@@ -155,6 +155,14 @@ controls, runtime requirements and offline tests (`make test-backups`).
 
 ## Data deletion of draft applications
 
+Scheduled task failures are sent to a Slack incoming webhook when `SLACK_WEBHOOK_URL` is
+set to its HTTPS URL. Alerts include the message as a title, followed by separate sections for
+properties and the source (`info-and-advice-datastore`). In Kubernetes, provide the URL as
+`SLACK_WEBHOOK_URL` in the `laa-info-and-advice-datastore-slack` secret and keep it secret.
+Without a URL, alerts are logged instead. Long titles are shortened in the header and shown
+in full in subsequent sections. Delivery failures are logged as task errors. Alert messages
+can include database error details, so restrict channel access.
+
 The retention year offsets `DATA_RETENTION_YEARS_OFFSET`, `DRAFT_RETENTION_YEARS_OFFSET` and
 `INELIGIBLE_RETENTION_YEARS_OFFSET` must all be greater than zero. Invalid values prevent
 application startup.

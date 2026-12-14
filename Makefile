@@ -45,9 +45,12 @@ test-backup-chart:
 	done
 	bash -n deploy/scripts/deploy.sh
 
-full-test: test-backups test-backup-chart
+test-application:
 	./gradlew checkStyleAll
 	./gradlew clean build integrationTest
 	docker compose down
 	docker compose up -d --build --wait --wait-timeout 180
 	cd bruno-collections/info-and-advice-datastore-api-tests && bru run --env=local
+
+full-test: test-backups test-backup-chart
+	test-application
