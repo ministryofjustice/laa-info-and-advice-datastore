@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.ratelimiter.RequestNotPermitted;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +17,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +37,8 @@ class ClaimsApiGatewayTests {
   private final List<String> authHeaders = new ArrayList<>();
   private final List<String> serviceNameHeaders = new ArrayList<>();
   private final List<Long> requestTimesNanos = new ArrayList<>();
+  private final PrometheusMeterRegistry meterRegistry =
+      new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
   private int errorStatus = 0;
   private int rateLimitResponsesRemaining = 0;
   private String retryAfterHeader;
@@ -94,6 +100,16 @@ class ClaimsApiGatewayTests {
   }
 
   @Test
+  void recordsClaimsApiRequestDurationInPrometheusTimer() {
+    gateway().getClaims("0R695K", "230493/001");
+
+    final Timer timer = meterRegistry.get("claims.api.request.duration").timer();
+    assertEquals(2, timer.count());
+    assertTrue(timer.totalTime(TimeUnit.NANOSECONDS) > 0);
+    assertTrue(meterRegistry.scrape().contains("claims_api_request_duration_seconds_count"));
+  }
+
+  @Test
   void sendsOfficeCodeUfnPagingAndApiKey() {
     gateway().getClaims("0R695K", "230493/001");
 
@@ -142,6 +158,7 @@ class ClaimsApiGatewayTests {
     assertTrue(requestUris.get(0).contains("page=0"));
     assertTrue(requestUris.get(1).contains("page=0"));
     assertTrue(requestUris.get(2).contains("page=1"));
+    assertEquals(3, meterRegistry.get("claims.api.request.duration").timer().count());
     assertTrue(
         Duration.ofNanos(requestTimesNanos.get(1) - requestTimesNanos.get(0))
                 .compareTo(Duration.ofSeconds(1))
@@ -206,7 +223,7 @@ class ClaimsApiGatewayTests {
             requestsPerSecond,
             Duration.ofSeconds(2),
             Duration.ofSeconds(5));
-    return new ClaimsApiGateway(RestClient.builder(), properties);
+    return new ClaimsApiGateway(RestClient.builder(), properties, meterRegistry);
   }
 
   private static String pageBody(int page) {

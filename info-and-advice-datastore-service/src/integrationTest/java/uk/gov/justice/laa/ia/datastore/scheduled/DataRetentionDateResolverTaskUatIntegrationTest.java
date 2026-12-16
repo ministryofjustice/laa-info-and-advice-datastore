@@ -51,7 +51,8 @@ class DataRetentionDateResolverTaskUatIntegrationTest extends BaseIntegrationTes
                 20,
                 100,
                 Duration.ofSeconds(5),
-                Duration.ofSeconds(30)));
+                Duration.ofSeconds(30)),
+            new SimpleMeterRegistry());
     this.sut =
         new DataRetentionDateResolverTask(
             applicationRepository,

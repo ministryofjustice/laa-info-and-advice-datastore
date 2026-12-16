@@ -7,6 +7,8 @@ import io.github.resilience4j.ratelimiter.RateLimiterConfig;
 import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
@@ -40,16 +43,21 @@ public class ClaimsApiGateway implements ClaimsGateway {
   private static final String RETENTION_LOOKUP_PATH = "/api/v1/claims/retention-lookup";
   private static final String RATE_LIMITER_NAME = "claims-api";
   private static final String RETRY_NAME = "claims-api";
+  private static final String REQUEST_DURATION_METRIC = "claims.api.request.duration";
   private static final int MAX_429_RETRIES = 3;
   private static final Duration MAX_RETRY_DELAY = Duration.ofSeconds(30);
 
   private final RestClient restClient;
   private final RateLimiter rateLimiter;
   private final Retry retry;
+  private final Timer requestDurationTimer;
   private final int pageSize;
 
   /** Builds the REST client from {@link ClaimsApiProperties}. */
-  public ClaimsApiGateway(RestClient.Builder restClientBuilder, ClaimsApiProperties properties) {
+  public ClaimsApiGateway(
+      RestClient.Builder restClientBuilder,
+      ClaimsApiProperties properties,
+      MeterRegistry meterRegistry) {
     if (properties.requestsPerSecond() <= 0) {
       throw new IllegalArgumentException(
           "Claims API requests per second must be greater than zero");
@@ -65,6 +73,10 @@ public class ClaimsApiGateway implements ClaimsGateway {
             .defaultHeader(HttpHeaders.AUTHORIZATION, properties.apiKey())
             .defaultHeader("X-Service-Name", "info-and-advice-datastore")
             .build();
+    this.requestDurationTimer =
+        Timer.builder(REQUEST_DURATION_METRIC)
+            .description("Time spent waiting for Claims API HTTP responses")
+            .register(meterRegistry);
     this.rateLimiter =
         RateLimiterRegistry.of(
                 RateLimiterConfig.custom()
@@ -111,8 +123,10 @@ public class ClaimsApiGateway implements ClaimsGateway {
   private RetentionLookupResult fetchPageOnce(String officeCode, String ufn, int page) {
     return RateLimiter.decorateSupplier(
             rateLimiter,
-            () ->
-                restClient
+            () -> {
+              final long startNanos = System.nanoTime();
+              try {
+                return restClient
                     .get()
                     .uri(uriBuilder ->
                         uriBuilder
@@ -123,7 +137,11 @@ public class ClaimsApiGateway implements ClaimsGateway {
                             .queryParam("size", "{size}")
                             .build(officeCode, ufn, page, pageSize))
                     .retrieve()
-                    .body(RetentionLookupResult.class))
+                    .body(RetentionLookupResult.class);
+              } finally {
+                requestDurationTimer.record(System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
+              }
+            })
         .get();
   }
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -32,7 +33,8 @@ class ClaimsApiGatewayUatIntegrationTest {
             20,
             100,
             Duration.ofSeconds(5),
-            Duration.ofSeconds(30)));
+            Duration.ofSeconds(30)),
+        new SimpleMeterRegistry());
   }
 
   @Test
