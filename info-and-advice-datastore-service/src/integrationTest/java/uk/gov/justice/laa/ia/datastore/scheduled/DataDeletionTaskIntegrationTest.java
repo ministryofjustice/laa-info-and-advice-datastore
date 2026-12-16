@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import lombok.experimental.ExtensionMethod;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +46,8 @@ public class DataDeletionTaskIntegrationTest extends BaseIntegrationTest {
         new DataDeletionTask(
             applicationRepository,
             new AuditLogger(),
-            message -> {},
+            (message, properties) -> {},
+            new SimpleMeterRegistry(),
             claimsGateway,
             DATA_RETENTION_YEARS_OFFSET,
             new RetentionDateUpdateService(applicationRepository, systemDrivenEventService),
@@ -103,8 +106,8 @@ public class DataDeletionTaskIntegrationTest extends BaseIntegrationTest {
     assertNotNull(savedApplication.getDeletedAt());
     assertNull(savedApplication.getClientDetails().getFirstName());
     assertNull(savedApplication.getClientDetails().getLastName());
-    assertNull(savedApplication.getClientDetails().getDateOfBirth());
-    assertNull(savedApplication.getClientDetails().getNiNumber());
+    assertEquals(LocalDate.of(1990, 1, 1), savedApplication.getClientDetails().getDateOfBirth());
+    assertEquals("XXXXXXXXX", savedApplication.getClientDetails().getNiNumber());
 
     var events = eventRepository.findByApplicationId(application.getId());
     assertEquals(1, events.size());

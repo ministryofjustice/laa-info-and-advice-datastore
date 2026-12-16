@@ -1,0 +1,22 @@
+meta {
+  name: Metrics
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/metrics
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  // Remove the auth headers inherited from collection.bru; /metrics is unauthenticated.
+  req.deleteHeader("Authorization");
+  req.deleteHeader("X-Authorization");
+}
+
+settings {
+  encodeUrl: true
+  forwardAuthorizationHeader: false
+}

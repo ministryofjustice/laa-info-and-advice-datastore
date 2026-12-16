@@ -1,5 +1,6 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -36,12 +37,13 @@ public class DataRetentionDateResolverTask extends BaseDataTask {
       ApplicationRepository applicationRepository,
       AuditLogger auditLogger,
       SlackClient slackClient,
+      MeterRegistry meterRegistry,
       ClaimsGateway claimsGateway,
       @Value("${laa.datastore.data-retention.years-offset}") int dataRetentionYearsOffset,
       @Value("${laa.datastore.data-retention.ineligible-years-offset}")
           int ineligibleRetentionYearsOffset,
       RetentionDateUpdateService retentionDateUpdateService) {
-    super(applicationRepository, auditLogger, slackClient);
+    super(applicationRepository, auditLogger, slackClient, meterRegistry);
     this.claimsGateway = claimsGateway;
     this.dataRetentionYearsOffset =
         requirePositiveOffset(
