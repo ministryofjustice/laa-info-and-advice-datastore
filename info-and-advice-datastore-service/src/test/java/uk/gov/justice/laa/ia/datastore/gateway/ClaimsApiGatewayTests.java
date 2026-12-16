@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.ratelimiter.RequestNotPermitted;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -28,6 +29,7 @@ class ClaimsApiGatewayTests {
   private HttpServer server;
   private final List<String> requestUris = new ArrayList<>();
   private final List<String> authHeaders = new ArrayList<>();
+  private final List<String> serviceNameHeaders = new ArrayList<>();
   private int errorStatus = 0;
   private String page0Override;
   private String page1Override;
@@ -40,6 +42,7 @@ class ClaimsApiGatewayTests {
         exchange -> {
           requestUris.add(exchange.getRequestURI().toString());
           authHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
+          serviceNameHeaders.add(exchange.getRequestHeaders().getFirst("X-Service-Name"));
           final var query = exchange.getRequestURI().getQuery();
           final var page = query.contains("page=1") ? 1 : 0;
           final var override = page == 1 ? page1Override : page0Override;
@@ -83,6 +86,8 @@ class ClaimsApiGatewayTests {
     assertTrue(firstRequest.contains("size=50"), firstRequest);
     assertTrue(requestUris.get(1).contains("page=1"));
     assertEquals(List.of(API_KEY, API_KEY), authHeaders);
+    assertEquals(
+        List.of("info-and-advice-datastore", "info-and-advice-datastore"), serviceNameHeaders);
   }
 
   @Test
@@ -97,6 +102,14 @@ class ClaimsApiGatewayTests {
     page1Override = "";
 
     assertThrows(IllegalStateException.class, () -> gateway().getClaims("0R695K", "230493/001"));
+  }
+
+  @Test
+  void rateLimitsEachPageRequest() {
+    final var gateway = gateway(1);
+
+    assertThrows(RequestNotPermitted.class, () -> gateway.getClaims("0R695K", "230493/001"));
+    assertEquals(1, requestUris.size());
   }
 
   @Test
@@ -119,12 +132,17 @@ class ClaimsApiGatewayTests {
   }
 
   private ClaimsApiGateway gateway() {
+    return gateway(100);
+  }
+
+  private ClaimsApiGateway gateway(int requestsPerSecond) {
     final var properties =
         new ClaimsApiProperties(
             ClaimsApiProperties.LIVE_MODE,
             "http://localhost:" + server.getAddress().getPort(),
             API_KEY,
             50,
+            requestsPerSecond,
             Duration.ofSeconds(2),
             Duration.ofSeconds(5));
     return new ClaimsApiGateway(RestClient.builder(), properties);

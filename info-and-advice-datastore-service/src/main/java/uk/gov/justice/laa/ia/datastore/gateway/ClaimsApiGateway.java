@@ -2,7 +2,11 @@ package uk.gov.justice.laa.ia.datastore.gateway;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.github.resilience4j.ratelimiter.RateLimiter;
+import io.github.resilience4j.ratelimiter.RateLimiterConfig;
+import io.github.resilience4j.ratelimiter.RateLimiterRegistry;
 import java.net.http.HttpClient;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,12 +30,18 @@ import uk.gov.justice.laa.ia.datastore.models.ClaimsModel;
 @ConditionalOnProperty(name = "laa.datastore.claims-api.mode", havingValue = "live")
 public class ClaimsApiGateway implements ClaimsGateway {
   private static final String RETENTION_LOOKUP_PATH = "/api/v1/claims/retention-lookup";
+  private static final String RATE_LIMITER_NAME = "claims-api";
 
   private final RestClient restClient;
+  private final RateLimiter rateLimiter;
   private final int pageSize;
 
   /** Builds the REST client from {@link ClaimsApiProperties}. */
   public ClaimsApiGateway(RestClient.Builder restClientBuilder, ClaimsApiProperties properties) {
+    if (properties.requestsPerSecond() <= 0) {
+      throw new IllegalArgumentException(
+          "Claims API requests per second must be greater than zero");
+    }
     final var httpClient =
         HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build();
     final var requestFactory = new JdkClientHttpRequestFactory(httpClient);
@@ -41,7 +51,16 @@ public class ClaimsApiGateway implements ClaimsGateway {
             .baseUrl(properties.baseUrl())
             .requestFactory(requestFactory)
             .defaultHeader(HttpHeaders.AUTHORIZATION, properties.apiKey())
+            .defaultHeader("X-Service-Name", "info-and-advice-datastore")
             .build();
+    this.rateLimiter =
+        RateLimiterRegistry.of(
+                RateLimiterConfig.custom()
+                    .limitForPeriod(properties.requestsPerSecond())
+                    .limitRefreshPeriod(Duration.ofSeconds(1))
+                    .timeoutDuration(Duration.ZERO)
+                    .build())
+            .rateLimiter(RATE_LIMITER_NAME);
     this.pageSize = properties.pageSize();
   }
 
@@ -65,18 +84,22 @@ public class ClaimsApiGateway implements ClaimsGateway {
   }
 
   private RetentionLookupResult fetchPage(String officeCode, String ufn, int page) {
-    return restClient
-        .get()
-        .uri(uriBuilder ->
-            uriBuilder
-                .path(RETENTION_LOOKUP_PATH)
-                .queryParam("office_code", "{officeCode}")
-                .queryParam("ufn", "{ufn}")
-                .queryParam("page", "{page}")
-                .queryParam("size", "{size}")
-                .build(officeCode, ufn, page, pageSize))
-        .retrieve()
-        .body(RetentionLookupResult.class);
+    return RateLimiter.decorateSupplier(
+            rateLimiter,
+            () ->
+                restClient
+                    .get()
+                    .uri(uriBuilder ->
+                        uriBuilder
+                            .path(RETENTION_LOOKUP_PATH)
+                            .queryParam("office_code", "{officeCode}")
+                            .queryParam("ufn", "{ufn}")
+                            .queryParam("page", "{page}")
+                            .queryParam("size", "{size}")
+                            .build(officeCode, ufn, page, pageSize))
+                    .retrieve()
+                    .body(RetentionLookupResult.class))
+        .get();
   }
 
   private static ClaimsModel toModel(RetentionLookupClaim claim) {
