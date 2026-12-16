@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param baseUrl base URL of the claims API
  * @param apiKey API key, sent in the {@code Authorization} header
  * @param pageSize page size used when paging through retention lookup results
+ * @param requestsPerSecond maximum number of requests made to the claims API per second
  * @param connectTimeout time allowed to establish a connection
  * @param readTimeout time allowed to wait for a response
  */
@@ -20,6 +21,7 @@ public record ClaimsApiProperties(
     String baseUrl,
     String apiKey,
     int pageSize,
+    int requestsPerSecond,
     Duration connectTimeout,
     Duration readTimeout) {
   public static final String LIVE_MODE = "live";
