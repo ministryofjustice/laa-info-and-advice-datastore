@@ -13,6 +13,8 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import io.sentry.Sentry;
 import io.sentry.metrics.IMetricsApi;
 import io.sentry.metrics.SentryMetricsParameters;
@@ -53,6 +55,8 @@ class BaseDataTaskTest {
   private final ListAppender<ILoggingEvent> taskEvents = capturingAppender();
   private final ListAppender<ILoggingEvent> auditEvents = capturingAppender();
   private final List<ApplicationEntity> processed = new ArrayList<>();
+  private final PrometheusMeterRegistry meterRegistry =
+      new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
 
   @BeforeEach
   void attach() {
@@ -120,7 +124,14 @@ class BaseDataTaskTest {
     assertLog(Level.ERROR, "Error processing application " + first.getId() + " for task TestTask");
     assertLog(Level.ERROR, "Error processing application " + third.getId() + " for task TestTask");
     assertLog(Level.INFO, "Number of applications processed[TestTask]: 1");
-    verify(slackClient).sendAlert("2 applications failed to process for task TestTask");
+    verify(slackClient)
+        .sendAlert(
+            "2 applications failed to process for task TestTask",
+            Map.of(
+                "task", "TestTask",
+                "processed", 1,
+                "skipped", 0,
+                "failed", 2));
     assertAudit("failure", 1, 0, 2);
   }
 
@@ -153,7 +164,14 @@ class BaseDataTaskTest {
     assertMetric(metrics, "scheduled.task.applications.processed", 1.0);
     assertMetric(metrics, "scheduled.task.applications.skipped", 1.0);
     assertMetric(metrics, "scheduled.task.applications.failed", 1.0);
-    verify(slackClient).sendAlert("1 applications failed to process for task TestTask");
+    verify(slackClient)
+        .sendAlert(
+            "1 applications failed to process for task TestTask",
+            Map.of(
+                "task", "TestTask",
+                "processed", 1,
+                "skipped", 1,
+                "failed", 1));
     assertAudit("failure", 1, 1, 1);
   }
 
@@ -168,6 +186,69 @@ class BaseDataTaskTest {
   }
 
   @Test
+  void prometheusCountersAccumulateOutcomesEvenWhenAlertFails() {
+    var changed = application();
+    var skipped = application();
+    var failed = application();
+    var throwsException = application();
+    when(repository.findAll(specification))
+        .thenReturn(List.of(changed, skipped, failed, throwsException));
+    doThrow(new IllegalStateException("slack unavailable"))
+        .when(slackClient)
+        .sendAlert(
+            "2 applications failed to process for task TestTask",
+            Map.of("task", "TestTask", "processed", 1, "skipped", 1, "failed", 2));
+    var task =
+        taskWithResults(application -> {
+          if (application == changed) {
+            return BaseDataTask.ApplicationResult.APPLICATION_PROCESSED;
+          }
+          if (application == skipped) {
+            return BaseDataTask.ApplicationResult.APPLICATION_SKIPPED;
+          }
+          if (application == throwsException) {
+            throw new IllegalStateException("processing failed");
+          }
+          return BaseDataTask.ApplicationResult.FAILURE;
+        });
+
+    task.run();
+    task.run();
+
+    assertThat(meterRegistry.scrape())
+        .contains("scheduled_task_applications_processed_total{task=\"TestTask\"} 2.0")
+        .contains("scheduled_task_applications_skipped_total{task=\"TestTask\"} 2.0")
+        .contains("scheduled_task_applications_failed_total{task=\"TestTask\"} 4.0");
+  }
+
+  @Test
+  void prometheusCountersAreZeroWhenLookupFails() {
+    when(repository.findAll(specification)).thenThrow(new IllegalStateException("database down"));
+
+    baseDataTask(processed::add).run();
+
+    assertThat(meterRegistry.scrape())
+        .contains("scheduled_task_applications_processed_total{task=\"TestTask\"} 0.0")
+        .contains("scheduled_task_applications_skipped_total{task=\"TestTask\"} 0.0")
+        .contains("scheduled_task_applications_failed_total{task=\"TestTask\"} 0.0");
+  }
+
+  @Test
+  void prometheusCountersSeparateTasks() {
+    when(repository.findAll(specification)).thenReturn(List.of(application()));
+
+    taskWithResults(entity -> BaseDataTask.ApplicationResult.APPLICATION_PROCESSED).run();
+    taskWithResults("OtherTask", entity -> BaseDataTask.ApplicationResult.APPLICATION_SKIPPED)
+        .run();
+
+    assertThat(meterRegistry.scrape())
+        .contains("scheduled_task_applications_processed_total{task=\"TestTask\"} 1.0")
+        .contains("scheduled_task_applications_skipped_total{task=\"TestTask\"} 0.0")
+        .contains("scheduled_task_applications_processed_total{task=\"OtherTask\"} 0.0")
+        .contains("scheduled_task_applications_skipped_total{task=\"OtherTask\"} 1.0");
+  }
+
+  @Test
   void lookupFailureIsLoggedAlertedAndAuditedAsFailure() {
     when(repository.findAll(specification)).thenThrow(new IllegalStateException("database down"));
 
@@ -176,7 +257,12 @@ class BaseDataTaskTest {
     assertThat(processed).isEmpty();
     assertLog(Level.ERROR, "Error fetching applications for task TestTask");
     assertLog(Level.INFO, "Number of applications processed[TestTask]: 0");
-    verify(slackClient).sendAlert("Error fetching applications for task TestTask: database down");
+    verify(slackClient)
+        .sendAlert(
+            "Error fetching applications for data retention ",
+            Map.of(
+                "task", "TestTask",
+                "exception", "database down"));
     assertAudit("failure", 0, 0, 0);
   }
 
@@ -185,7 +271,11 @@ class BaseDataTaskTest {
     when(repository.findAll(specification)).thenThrow(new IllegalStateException("database down"));
     doThrow(new IllegalStateException("slack unavailable"))
         .when(slackClient)
-        .sendAlert("Error fetching applications for task TestTask: database down");
+        .sendAlert(
+            "Error fetching applications for data retention ",
+            Map.of(
+                "task", "TestTask",
+                "exception", "database down"));
 
     baseDataTask(processed::add).run();
 
@@ -203,7 +293,12 @@ class BaseDataTaskTest {
 
   private BaseDataTask taskWithResults(
       Function<ApplicationEntity, BaseDataTask.ApplicationResult> processor) {
-    return new BaseDataTask(repository, new AuditLogger(), slackClient) {
+    return taskWithResults(TASK_NAME, processor);
+  }
+
+  private BaseDataTask taskWithResults(
+      String taskName, Function<ApplicationEntity, BaseDataTask.ApplicationResult> processor) {
+    return new BaseDataTask(repository, new AuditLogger(), slackClient, meterRegistry) {
       @Override
       protected Specification<ApplicationEntity> getApplicationSpecification() {
         return specification;
@@ -216,7 +311,7 @@ class BaseDataTaskTest {
 
       @Override
       protected String getTaskName() {
-        return TASK_NAME;
+        return taskName;
       }
     };
   }

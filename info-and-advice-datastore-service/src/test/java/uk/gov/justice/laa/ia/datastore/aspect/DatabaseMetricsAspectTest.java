@@ -8,10 +8,14 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import io.sentry.Sentry;
 import io.sentry.metrics.IMetricsApi;
 import io.sentry.metrics.MetricsUnit;
 import io.sentry.metrics.SentryMetricsParameters;
+import java.util.concurrent.TimeUnit;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.Signature;
 import org.junit.jupiter.api.Test;
@@ -23,7 +27,9 @@ import uk.gov.justice.laa.ia.datastore.repository.ApplicationRepository;
 
 class DatabaseMetricsAspectTest {
 
-  private final DatabaseMetricsAspect sut = new DatabaseMetricsAspect();
+  private final PrometheusMeterRegistry registry =
+      new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+  private final DatabaseMetricsAspect sut = new DatabaseMetricsAspect(registry);
   private final ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
   private final Signature signature = mock(Signature.class);
   private final IMetricsApi metrics = mock(IMetricsApi.class);
@@ -63,6 +69,7 @@ class DatabaseMetricsAspectTest {
     }
 
     verifyDurationMetric("findById");
+    verifyPrometheusMetric("findById");
   }
 
   @Test
@@ -78,6 +85,7 @@ class DatabaseMetricsAspectTest {
     }
 
     verifyDurationMetric("save");
+    verifyPrometheusMetric("save");
   }
 
   private void configureRepositoryCall(String methodName) {
@@ -105,6 +113,21 @@ class DatabaseMetricsAspectTest {
         .isEqualTo("TestRepository");
     assertThat(parameters.getValue().getAttributes().getAttributes().get("method").getValue())
         .isEqualTo(methodName);
+  }
+
+  private void verifyPrometheusMetric(String methodName) {
+    Timer timer =
+        registry
+            .get("db.query.duration")
+            .tags("repository", "TestRepository", "method", methodName)
+            .timer();
+    assertThat(timer.count()).isEqualTo(1);
+    assertThat(timer.totalTime(TimeUnit.NANOSECONDS)).isGreaterThanOrEqualTo(0);
+    assertThat(registry.scrape())
+        .contains("db_query_duration_seconds_count")
+        .contains("db_query_duration_seconds_sum")
+        .contains("repository=\"TestRepository\"")
+        .contains("method=\"" + methodName + "\"");
   }
 
   private static class TestRepository {}

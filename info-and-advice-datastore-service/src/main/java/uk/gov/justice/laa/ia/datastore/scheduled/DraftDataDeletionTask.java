@@ -1,5 +1,6 @@
 package uk.gov.justice.laa.ia.datastore.scheduled;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -28,9 +29,10 @@ public class DraftDataDeletionTask extends BaseDataTask {
       ApplicationRepository applicationRepository,
       AuditLogger auditLogger,
       SlackClient slackClient,
+      MeterRegistry meterRegistry,
       @Value("${laa.datastore.data-retention.draft-years-offset}") int draftRetentionYearsOffset,
       ApplicationDataDeletionService applicationDataDeletionService) {
-    super(applicationRepository, auditLogger, slackClient);
+    super(applicationRepository, auditLogger, slackClient, meterRegistry);
     this.draftRetentionYearsOffset =
         requirePositiveOffset(
             draftRetentionYearsOffset, "laa.datastore.data-retention.draft-years-offset");

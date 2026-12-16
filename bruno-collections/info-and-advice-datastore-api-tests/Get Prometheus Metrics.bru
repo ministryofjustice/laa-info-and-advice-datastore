@@ -1,0 +1,25 @@
+meta {
+  name: Get Prometheus Metrics
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/actuator/prometheus
+  body: none
+  auth: none
+}
+
+tests {
+  test("status is 200", function() {
+    expect(res.getStatus()).to.equal(200);
+  });
+  
+  test("returns Prometheus text", function() {
+    expect(res.getHeader("content-type")).to.contain("text/plain");
+  });
+}
+
+docs {
+  Retrieves application metrics from the Spring Boot Prometheus actuator endpoint.
+}

@@ -138,23 +138,33 @@ jobs:
         if: always()
         run: docker compose down -v
 
-  vulnerability-scan-app:
-    runs-on: ubuntu-latest
+  vulnerability-scan-dependencies:
     needs:
       - build-test
-    env:
+    uses: ministryofjustice/laa-reusable-github-actions/.github/workflows/snyk-sca-scan.yml@8ba147bb28eee2430d0501c836c86da38f9a703f # main as of 2026-12-15
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    with:
+      scan_all_projects: true
+      java_version: "25"
+      java_distribution: corretto
+      policy_path: .snyk
+    secrets:
       SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-      SNYK_TEST_EXCLUDE: build,generated
-      SNYK_TARGET_REFERENCE: main
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - uses: actions/checkout@v7
 
-      - name: Run Snyk to check app for vulnerabilities
-        uses: snyk/actions/gradle@master
-        with:
-          command: code test
-          args: --severity-threshold=high
+  vulnerability-scan-code:
+    needs:
+      - build-test
+    uses: ministryofjustice/laa-reusable-github-actions/.github/workflows/sast.yml@8ba147bb28eee2430d0501c836c86da38f9a703f # main as of 2026-12-15
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      security-events: write
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
 
   vulnerability-scan-docker:
     runs-on: ubuntu-latest
@@ -170,7 +180,7 @@ jobs:
         run: docker build -t info-and-advice-datastore:scan .
 
       - name: Run Snyk to check Docker image for vulnerabilities
-        uses: snyk/actions/docker@master
+        uses: snyk/actions/docker@11b673cfb4b0dc0d860a1323caa199d54950dcce # master
         with:
           image: info-and-advice-datastore:scan
           args: --file=Dockerfile --severity-threshold=high --policy-path=.snyk
