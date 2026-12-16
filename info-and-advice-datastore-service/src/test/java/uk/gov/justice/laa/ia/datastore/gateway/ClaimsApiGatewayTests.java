@@ -17,6 +17,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClient;
 import uk.gov.justice.laa.ia.datastore.config.ClaimsApiProperties;
@@ -30,7 +32,10 @@ class ClaimsApiGatewayTests {
   private final List<String> requestUris = new ArrayList<>();
   private final List<String> authHeaders = new ArrayList<>();
   private final List<String> serviceNameHeaders = new ArrayList<>();
+  private final List<Long> requestTimesNanos = new ArrayList<>();
   private int errorStatus = 0;
+  private int rateLimitResponsesRemaining = 0;
+  private String retryAfterHeader;
   private String page0Override;
   private String page1Override;
 
@@ -41,15 +46,28 @@ class ClaimsApiGatewayTests {
         "/api/v1/claims/retention-lookup",
         exchange -> {
           requestUris.add(exchange.getRequestURI().toString());
+          requestTimesNanos.add(System.nanoTime());
           authHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
           serviceNameHeaders.add(exchange.getRequestHeaders().getFirst("X-Service-Name"));
           final var query = exchange.getRequestURI().getQuery();
           final var page = query.contains("page=1") ? 1 : 0;
           final var override = page == 1 ? page1Override : page0Override;
-          final var body = errorStatus != 0 ? "{}" : override != null ? override : pageBody(page);
+          final boolean rateLimited = rateLimitResponsesRemaining > 0;
+          if (rateLimited) {
+            rateLimitResponsesRemaining--;
+          }
+          final int responseStatus =
+              errorStatus != 0 ? errorStatus : rateLimited ? 429 : HttpStatus.OK.value();
+          final var body =
+              responseStatus != HttpStatus.OK.value()
+                  ? "{}"
+                  : override != null ? override : pageBody(page);
           final var bytes = body.getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().add("Content-Type", "application/json");
-          exchange.sendResponseHeaders(errorStatus != 0 ? errorStatus : 200, bytes.length);
+          if (retryAfterHeader != null) {
+            exchange.getResponseHeaders().add("Retry-After", retryAfterHeader);
+          }
+          exchange.sendResponseHeaders(responseStatus, bytes.length);
           exchange.getResponseBody().write(bytes);
           exchange.close();
         });
@@ -110,6 +128,49 @@ class ClaimsApiGatewayTests {
 
     assertThrows(RequestNotPermitted.class, () -> gateway.getClaims("0R695K", "230493/001"));
     assertEquals(1, requestUris.size());
+  }
+
+  @Test
+  void retriesTooManyRequestsUsingRetryAfterHeader() {
+    rateLimitResponsesRemaining = 1;
+    retryAfterHeader = "1";
+
+    final var response = gateway().getClaims("0R695K", "230493/001");
+
+    assertEquals(2, response.getClaims().size());
+    assertEquals(3, requestUris.size());
+    assertTrue(requestUris.get(0).contains("page=0"));
+    assertTrue(requestUris.get(1).contains("page=0"));
+    assertTrue(requestUris.get(2).contains("page=1"));
+    assertTrue(
+        Duration.ofNanos(requestTimesNanos.get(1) - requestTimesNanos.get(0))
+                .compareTo(Duration.ofSeconds(1))
+            >= 0);
+  }
+
+  @Test
+  void usesExponentialBackoffWhenRetryAfterHeaderIsMissing() {
+    rateLimitResponsesRemaining = 1;
+
+    gateway().getClaims("0R695K", "230493/001");
+
+    assertEquals(3, requestUris.size());
+    assertTrue(
+        Duration.ofNanos(requestTimesNanos.get(1) - requestTimesNanos.get(0))
+                .compareTo(Duration.ofSeconds(1))
+            >= 0);
+  }
+
+  @Test
+  void propagatesTooManyRequestsAfterMaximumRetries() {
+    rateLimitResponsesRemaining = 10;
+    retryAfterHeader = "0";
+
+    assertThrows(
+        HttpClientErrorException.TooManyRequests.class,
+        () -> gateway().getClaims("0R695K", "230493/001"));
+
+    assertEquals(4, requestUris.size());
   }
 
   @Test
