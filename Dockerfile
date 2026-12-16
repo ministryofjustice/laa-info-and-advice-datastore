@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
     chmod +x gradlew && ./gradlew :info-and-advice-datastore-service:bootJar --no-daemon
 
 # Runtime stage
-FROM ghcr.io/ministryofjustice/laa-base-container-images/java:25-corretto-alpine
+FROM amazoncorretto:26.0.2-alpine@sha256:26a8444c023a7c2ab2608f179581287e3ad333cef246b027c628da099d1b096e
 
 USER root
 
