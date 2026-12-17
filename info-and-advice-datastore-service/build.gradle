@@ -88,7 +88,7 @@ jacocoTestCoverageVerification {
 dependencies {
     implementation project(':info-and-advice-datastore-api')
     implementation 'org.openapitools:jackson-databind-nullable:0.2.13'
-    implementation platform("com.fasterxml.jackson:jackson-bom:2.23.0")
+    implementation platform("com.fasterxml.jackson:jackson-bom:2.23.1")
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
 
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -104,15 +104,15 @@ dependencies {
 
     implementation 'io.micrometer:micrometer-registry-prometheus'
 
-    implementation 'io.sentry:sentry-spring-boot-4:8.67.0'
-    implementation 'io.sentry:sentry-logback:8.67.0'
+    implementation 'io.sentry:sentry-spring-boot-4:8.68.0'
+    implementation 'io.sentry:sentry-logback:8.68.0'
     // In-memory rate limiting (core module only; the Spring Boot starters target Boot 3)
     implementation 'io.github.resilience4j:resilience4j-ratelimiter:2.4.0'
     implementation 'io.github.resilience4j:resilience4j-retry:2.4.0'
 
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
 
-    implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.29'
+    implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.30'
 
     implementation 'org.apache.commons:commons-lang3:3.22.0'
 
