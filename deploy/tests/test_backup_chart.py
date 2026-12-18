@@ -286,7 +286,7 @@ if os.environ.get("FAIL_FIRST_UPGRADE") == "1" and sys.argv[1] == "upgrade":
 """)
         helm.chmod(0o755)
 
-    def deploy(self, branch, fail_first=False):
+    def deploy(self, branch, fail_first=False, head="feature/backups", namespace=f"{SERVICE}-uat"):
         self.calls.unlink(missing_ok=True)
         result = subprocess.run(
             ["/bin/bash", str(ROOT / "deploy/scripts/deploy.sh"), "uat"],
@@ -294,8 +294,8 @@ if os.environ.get("FAIL_FIRST_UPGRADE") == "1" and sys.argv[1] == "upgrade":
             env={
                 "PATH": str(self.work), "HOME": str(self.work),
                 "HELM_CALLS": str(self.calls),
-                "GITHUB_REF_NAME": branch, "GITHUB_HEAD_REF": "feature/backups",
-                "GITHUB_SHA": "offline-test", "K8S_NAMESPACE": f"{SERVICE}-uat",
+                "GITHUB_REF_NAME": branch, "GITHUB_HEAD_REF": head,
+                "GITHUB_SHA": "offline-test", "K8S_NAMESPACE": namespace,
                 "FAIL_FIRST_UPGRADE": "1" if fail_first else "0",
             },
         )
@@ -316,6 +316,16 @@ if os.environ.get("FAIL_FIRST_UPGRADE") == "1" and sys.argv[1] == "upgrade":
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0][:2], ["upgrade", SERVICE])
         self.assertFalse(any(arg.startswith("backups.") for arg in calls[0]))
+
+    def test_retention_smoke_is_enabled_only_for_its_uat_trial_branch(self):
+        for head, namespace, enabled in (
+            ("mem-1639-retention-smoke", f"{SERVICE}-uat", True),
+            ("feature/backups", f"{SERVICE}-uat", False),
+            ("mem-1639-retention-smoke", f"{SERVICE}-staging", False),
+        ):
+            with self.subTest(head=head, namespace=namespace):
+                calls = self.deploy("pull/123/merge", head=head, namespace=namespace)
+                self.assertEqual("retentionSmoke.enabled=true" in calls[0], enabled)
 
 
 class ClaimsApiProductionChartTests(unittest.TestCase):

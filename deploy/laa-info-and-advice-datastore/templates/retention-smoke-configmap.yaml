@@ -1,0 +1,12 @@
+{{- if include "your-repo-name.retentionSmokeEnabled" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-retention-smoke
+  labels:
+    {{- include "your-repo-name.labels" . | nindent 4 }}
+    app.kubernetes.io/component: retention-smoke
+data:
+  draft.sql: |
+{{ .Files.Get "files/retention-smoke-draft.sql" | indent 4 }}
+{{- end }}
