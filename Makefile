@@ -36,6 +36,7 @@ smoke-test-backups:
 
 test-backup-chart:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests -p 'test_backup_chart.py' -v
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests -p 'test_retention_smoke_chart.py' -v
 	@for environment in uat staging production; do \
 		namespace="laa-info-and-advice-datastore-$${environment/production/prod}"; \
 		helm lint ./deploy/laa-info-and-advice-datastore --quiet \

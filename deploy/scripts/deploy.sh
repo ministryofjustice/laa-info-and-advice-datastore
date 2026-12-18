@@ -5,6 +5,10 @@ ENVIRONMENT=$1
   BRANCH_RELEASE_NAME=$(echo "$GITHUB_HEAD_REF" | tr '[:upper:]' '[:lower:]' | sed 's:^\w*\/::' | tr -s ' _/[]().' '-' | cut -c1-18 | sed 's/-$//')
 
 deploy_branch() {
+  local -a retention_smoke_args=()
+  if [[ "$ENVIRONMENT" == "uat" && "$K8S_NAMESPACE" == "laa-info-and-advice-datastore-uat" && "$GITHUB_HEAD_REF" == "mem-1639-retention-smoke" ]]; then
+    retention_smoke_args+=(--set retentionSmoke.enabled=true)
+  fi
 # Set the deployment host, this will add the prefix of the branch name e.g el-257-deploy-with-circleci or just main
   RELEASE_HOST="$BRANCH_RELEASE_NAME-laa-info-and-advice-datastore-uat.cloud-platform.service.justice.gov.uk"
 # Set the ingress name, needs release name, namespace and -green suffix
@@ -18,6 +22,7 @@ deploy_branch() {
                 --set image.repository="$REGISTRY/$REPOSITORY" \
                 --set metabase.enabled=false \
                 --set backups.backupAndPruneSchedulesEnabled=false \
+                "${retention_smoke_args[@]}" \
                 --set image.tag="$IMAGE_TAG" \
                 --set ingress.annotations."external-dns\.alpha\.kubernetes\.io/set-identifier"="$IDENTIFIER" \
                 --set ingress.hosts[0].host="$RELEASE_HOST" \

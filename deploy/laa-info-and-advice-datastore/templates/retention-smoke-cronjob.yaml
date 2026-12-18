@@ -1,0 +1,130 @@
+{{- if include "your-repo-name.retentionSmokeEnabled" . }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-retention-smoke
+  labels:
+    {{- include "your-repo-name.labels" . | nindent 4 }}
+    app.kubernetes.io/component: retention-smoke
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: {{ include "your-repo-name.name" . }}-retention-smoke
+            app.kubernetes.io/instance: {{ .Release.Name }}
+            app.kubernetes.io/component: retention-smoke
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: rds-ca
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["/bin/sh", "-c", "cp /opt/laa-info-and-advice-datastore/rds-ca-bundle.pem /ca/rds-ca-bundle.pem"]
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 100m
+                  memory: 128Mi
+              volumeMounts:
+                - name: ca
+                  mountPath: /ca
+          containers:
+            - name: draft-retention-smoke
+              image: {{ .Values.retentionSmoke.image | quote }}
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  result=$(psql -X -qAt -v ON_ERROR_STOP=1 -f /smoke/draft.sql)
+                  case "$result" in
+                    BOOTSTRAPPED) echo "No fixture found; seeded the first cycle." >&2; exit 1 ;;
+                    PASSED) echo "Draft retention smoke check passed; fixture reseeded." ;;
+                    *) echo "Unexpected database response." >&2; exit 1 ;;
+                  esac
+              env:
+                - name: PGHOST
+                  valueFrom:
+                    secretKeyRef:
+                      name: rds-postgresql-instance-output
+                      key: rds_instance_address
+                - name: PGDATABASE
+                  valueFrom:
+                    secretKeyRef:
+                      name: rds-postgresql-instance-output
+                      key: database_name
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: rds-postgresql-instance-output
+                      key: database_username
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: rds-postgresql-instance-output
+                      key: database_password
+                - name: PGPORT
+                  value: "5432"
+                - name: PGSSLMODE
+                  value: verify-full
+                - name: PGSSLROOTCERT
+                  value: /ca/rds-ca-bundle.pem
+                - name: PGCONNECT_TIMEOUT
+                  value: "10"
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /smoke
+                  readOnly: true
+                - name: ca
+                  mountPath: /ca
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: {{ .Release.Name }}-retention-smoke
+                defaultMode: 0444
+            - name: ca
+              emptyDir:
+                sizeLimit: 1Mi
+{{- end }}

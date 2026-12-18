@@ -57,5 +57,28 @@ data, run:
 docker compose -p retention-draft-smoke-local -f scripts/retention-smoke/compose.local.yml stop
 ```
 
-This checks one fixture, not whether every unrelated task candidate succeeded. UAT fixtures,
-safe shared-database backdating, scheduling, and production isolation remain to be designed.
+This checks one fixture, not whether every unrelated task candidate succeeded.
+
+## UAT trial
+
+The `mem-1639-retention-smoke` branch's ephemeral UAT release enables a separate
+`mem-1639-retention-retention-smoke` CronJob at 03:00 UTC. Keep the pull request open
+while running the trial: closing it removes the ephemeral release. The job uses the
+existing UAT RDS secret and verifies the database TLS certificate.
+
+The first scheduled run seeds the UAT fixture and fails intentionally. The draft task can
+delete it at 02:00 the following day; the next 03:00 check then verifies and reseeds it.
+On a failed check, the fixture is preserved. The UAT SQL temporarily disables the
+`applications` modified-at trigger inside its transaction; a five-second lock timeout
+limits waiting for the table lock.
+
+Inspect the trial using:
+
+```sh
+kubectl -n laa-info-and-advice-datastore-uat get cronjob mem-1639-retention-retention-smoke
+kubectl -n laa-info-and-advice-datastore-uat get jobs
+kubectl -n laa-info-and-advice-datastore-uat logs job/<job-name>
+```
+
+The existing backup Prometheus alerts do not cover this CronJob; no smoke-test alert is
+configured yet.
