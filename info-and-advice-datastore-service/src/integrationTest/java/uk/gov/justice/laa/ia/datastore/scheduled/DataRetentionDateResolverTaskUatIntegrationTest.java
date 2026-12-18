@@ -49,8 +49,10 @@ class DataRetentionDateResolverTaskUatIntegrationTest extends BaseIntegrationTes
                 url.isBlank() ? DEFAULT_URL : url,
                 System.getenv("CLAIMS_API_KEY"),
                 20,
+                100,
                 Duration.ofSeconds(5),
-                Duration.ofSeconds(30)));
+                Duration.ofSeconds(30)),
+            new SimpleMeterRegistry());
     this.sut =
         new DataRetentionDateResolverTask(
             applicationRepository,

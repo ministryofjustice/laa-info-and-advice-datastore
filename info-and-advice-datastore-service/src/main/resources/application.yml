@@ -98,6 +98,7 @@ laa:
       base-url: ${CLAIMS_API_URL:}
       api-key: ${CLAIMS_API_KEY:}
       page-size: ${CLAIMS_API_PAGE_SIZE:100}
+      requests-per-second: ${CLAIMS_API_REQUESTS_PER_SECOND:100}
       connect-timeout: ${CLAIMS_API_CONNECT_TIMEOUT:5s}
       read-timeout: ${CLAIMS_API_READ_TIMEOUT:30s}
     data-retention:
