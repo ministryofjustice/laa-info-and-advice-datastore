@@ -13,14 +13,15 @@ TRIAL_RELEASE = "mem-1639-retention"
 
 
 class RetentionSmokeChartTests(unittest.TestCase):
-    def resources(self):
+    def resources(self, environment="uat"):
         result = render(
+            environment=environment,
             **{"backups.backupAndPruneSchedulesEnabled": False},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return [r for r in yaml.safe_load_all(result.stdout) if r]
 
-    def test_enabled_only_for_canonical_uat_and_restricted_to_its_namespace(self):
+    def test_enabled_only_for_canonical_uat_and_staging(self):
         for environment in ("uat", "staging", "production"):
             result = render(environment=environment)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -28,21 +29,25 @@ class RetentionSmokeChartTests(unittest.TestCase):
                 r and r["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "retention-smoke"
                 for r in yaml.safe_load_all(result.stdout)
             )
-            self.assertEqual(smoke_enabled, environment == "uat")
-        for release in (TRIAL_RELEASE, "another-branch"):
-            result = render(release=release, **{"backups.backupAndPruneSchedulesEnabled": False,
-                                               "retentionSmoke.enabled": False})
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertFalse(any(
-                r and r["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "retention-smoke"
-                for r in yaml.safe_load_all(result.stdout)
-            ))
+            self.assertEqual(smoke_enabled, environment in ("uat", "staging"))
+        for environment in ("uat", "staging"):
+            for release in (TRIAL_RELEASE, "another-branch"):
+                with self.subTest(environment=environment, release=release):
+                    result = render(environment=environment, release=release,
+                                    **{"backups.backupAndPruneSchedulesEnabled": False,
+                                       "retentionSmoke.enabled": False})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertFalse(any(
+                        r and r["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "retention-smoke"
+                        for r in yaml.safe_load_all(result.stdout)
+                    ))
         for settings in (
             {"release": SERVICE, "namespace": f"{SERVICE}-prod"},
-            {"environment": "staging"},
+            {"release": SERVICE, "namespace": "unrelated-staging"},
             {"environment": "production"},
             {"release": TRIAL_RELEASE},
             {"release": "another-branch"},
+            {"environment": "staging", "release": "another-branch"},
             {"release": SERVICE, "kube_version": "1.26.0"},
         ):
             with self.subTest(settings=settings):
@@ -85,13 +90,40 @@ class RetentionSmokeChartTests(unittest.TestCase):
         self.assertTrue(any(name.endswith("-allow-egress-dns") for name in names))
         self.assertTrue(any(name.endswith("-allow-egress-rds") for name in names))
 
-    def test_smoke_and_backup_jobs_are_enabled_together_in_uat(self):
-        result = render()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        jobs = [r for r in yaml.safe_load_all(result.stdout) if r and r["kind"] == "CronJob"]
-        components = [job["metadata"]["labels"]["app.kubernetes.io/component"] for job in jobs]
-        self.assertEqual(components.count("backup"), 2)
-        self.assertEqual(components.count("retention-smoke"), 1)
+    def test_staging_uses_its_own_fixture_marker_and_existing_network_policies(self):
+        resources = self.resources(environment="staging")
+        job = next(r for r in resources if r["kind"] == "CronJob")
+        spec = job["spec"]
+        self.assertEqual((spec["schedule"], spec["timeZone"], spec["concurrencyPolicy"]),
+                         ("0 3 * * *", "Etc/UTC", "Forbid"))
+        template = spec["jobTemplate"]["spec"]["template"]
+        container = template["spec"]["containers"][0]
+        variables = {entry["name"]: entry for entry in container["env"]}
+        for variable in ("PGHOST", "PGDATABASE", "PGUSER", "PGPASSWORD"):
+            self.assertEqual(variables[variable]["valueFrom"]["secretKeyRef"]["name"],
+                             "rds-postgresql-instance-output")
+        self.assertEqual(variables["PGSSLMODE"]["value"], "verify-full")
+        config = next(r for r in resources if r["kind"] == "ConfigMap"
+                      and r["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "retention-smoke")
+        uat_sql = (CHART / "files/retention-smoke-draft.sql").read_text()
+        self.assertIn("retention-smoke-uat", uat_sql)
+        self.assertEqual(config["data"]["draft.sql"],
+                         uat_sql.replace("retention-smoke-uat", "retention-smoke-staging"))
+        policies = [r for r in resources if r["kind"] == "NetworkPolicy"
+                    and selects(r["spec"]["podSelector"], template["metadata"]["labels"])]
+        names = {p["metadata"]["name"] for p in policies}
+        self.assertTrue(any(name.endswith("-allow-egress-dns") for name in names))
+        self.assertTrue(any(name.endswith("-allow-egress-rds") for name in names))
+
+    def test_smoke_and_backup_jobs_are_enabled_together(self):
+        for environment in ("uat", "staging"):
+            with self.subTest(environment=environment):
+                result = render(environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                jobs = [r for r in yaml.safe_load_all(result.stdout) if r and r["kind"] == "CronJob"]
+                components = [job["metadata"]["labels"]["app.kubernetes.io/component"] for job in jobs]
+                self.assertEqual(components.count("backup"), 2)
+                self.assertEqual(components.count("retention-smoke"), 1)
 
     def test_bootstrap_and_failed_checks_fail_without_retry(self):
         job = next(r for r in self.resources() if r["kind"] == "CronJob")
