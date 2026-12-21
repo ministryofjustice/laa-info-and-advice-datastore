@@ -15,31 +15,41 @@ TRIAL_RELEASE = "mem-1639-retention"
 class RetentionSmokeChartTests(unittest.TestCase):
     def resources(self):
         result = render(
-            release=TRIAL_RELEASE,
-            **{"backups.backupAndPruneSchedulesEnabled": False, "retentionSmoke.enabled": True},
+            **{"backups.backupAndPruneSchedulesEnabled": False},
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return [r for r in yaml.safe_load_all(result.stdout) if r]
 
-    def test_disabled_by_default_and_restricted_to_trial_namespace_and_release(self):
+    def test_enabled_only_for_canonical_uat_and_restricted_to_its_namespace(self):
         for environment in ("uat", "staging", "production"):
             result = render(environment=environment)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            smoke_enabled = any(
+                r and r["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "retention-smoke"
+                for r in yaml.safe_load_all(result.stdout)
+            )
+            self.assertEqual(smoke_enabled, environment == "uat")
+        for release in (TRIAL_RELEASE, "another-branch"):
+            result = render(release=release, **{"backups.backupAndPruneSchedulesEnabled": False,
+                                               "retentionSmoke.enabled": False})
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertFalse(any(
                 r and r["metadata"].get("labels", {}).get("app.kubernetes.io/component") == "retention-smoke"
                 for r in yaml.safe_load_all(result.stdout)
             ))
         for settings in (
-            {"release": TRIAL_RELEASE, "namespace": f"{SERVICE}-prod"},
+            {"release": SERVICE, "namespace": f"{SERVICE}-prod"},
+            {"environment": "staging"},
+            {"environment": "production"},
+            {"release": TRIAL_RELEASE},
             {"release": "another-branch"},
-            {"release": SERVICE},
-            {"release": TRIAL_RELEASE, "kube_version": "1.26.0"},
+            {"release": SERVICE, "kube_version": "1.26.0"},
         ):
             with self.subTest(settings=settings):
                 result = render(**{"backups.backupAndPruneSchedulesEnabled": False,
                                    "retentionSmoke.enabled": True, **settings})
                 self.assertNotEqual(result.returncode, 0)
-        result = render(release=TRIAL_RELEASE, extra_args=["--set-string", "retentionSmoke.enabled=false"],
+        result = render(extra_args=["--set-string", "retentionSmoke.enabled=false"],
                         **{"backups.backupAndPruneSchedulesEnabled": False})
         self.assertNotEqual(result.returncode, 0)
 
@@ -74,6 +84,14 @@ class RetentionSmokeChartTests(unittest.TestCase):
         names = {p["metadata"]["name"] for p in policies}
         self.assertTrue(any(name.endswith("-allow-egress-dns") for name in names))
         self.assertTrue(any(name.endswith("-allow-egress-rds") for name in names))
+
+    def test_smoke_and_backup_jobs_are_enabled_together_in_uat(self):
+        result = render()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        jobs = [r for r in yaml.safe_load_all(result.stdout) if r and r["kind"] == "CronJob"]
+        components = [job["metadata"]["labels"]["app.kubernetes.io/component"] for job in jobs]
+        self.assertEqual(components.count("backup"), 2)
+        self.assertEqual(components.count("retention-smoke"), 1)
 
     def test_bootstrap_and_failed_checks_fail_without_retry(self):
         job = next(r for r in self.resources() if r["kind"] == "CronJob")

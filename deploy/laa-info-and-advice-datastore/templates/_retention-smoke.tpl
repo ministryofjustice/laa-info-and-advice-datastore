@@ -6,8 +6,8 @@
 {{- if ne .Release.Namespace "laa-info-and-advice-datastore-uat" -}}
 {{- fail "retention smoke is restricted to the UAT namespace" -}}
 {{- end -}}
-{{- if ne .Release.Name "mem-1639-retention" -}}
-{{- fail "retention smoke is restricted to the trial release" -}}
+{{- if ne .Release.Name "laa-info-and-advice-datastore" -}}
+{{- fail "retention smoke is restricted to the canonical UAT release" -}}
 {{- end -}}
 {{- if not (semverCompare ">=1.27-0" .Capabilities.KubeVersion.Version) -}}
 {{- fail "retention smoke requires Kubernetes 1.27 or newer for CronJob timeZone" -}}

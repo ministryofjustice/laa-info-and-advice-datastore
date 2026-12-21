@@ -43,6 +43,7 @@ def selects(selector, labels):
 
 class BackupChartTests(unittest.TestCase):
     def resources(self, **settings):
+        settings.setdefault("retentionSmoke.enabled", False)
         result = render(**settings)
         self.assertEqual(result.returncode, 0, result.stderr)
         return [resource for resource in yaml.safe_load_all(result.stdout) if resource]
@@ -91,15 +92,18 @@ class BackupChartTests(unittest.TestCase):
             ({"backups.serviceAccountName": "cd-serviceaccount"}, "dedicated service account"),
         ):
             with self.subTest(settings=settings):
-                result = render(**{"backups.backupAndPruneSchedulesEnabled": True, **settings})
+                result = render(**{"retentionSmoke.enabled": False,
+                                   "backups.backupAndPruneSchedulesEnabled": True, **settings})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(reason, result.stderr)
 
     def test_enabled_backups_require_stable_cronjob_timezone_support(self):
-        result = render(kube_version="1.26.0", **{"backups.backupAndPruneSchedulesEnabled": True})
+        result = render(kube_version="1.26.0", **{"retentionSmoke.enabled": False,
+                                                 "backups.backupAndPruneSchedulesEnabled": True})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Kubernetes 1.27", result.stderr)
-        self.assertEqual(render(kube_version="1.26.0", **{"backups.backupAndPruneSchedulesEnabled": False}).returncode, 0)
+        self.assertEqual(render(kube_version="1.26.0", **{"retentionSmoke.enabled": False,
+                                                         "backups.backupAndPruneSchedulesEnabled": False}).returncode, 0)
 
     def test_string_false_cannot_accidentally_enable_backup_jobs(self):
         result = render(extra_args=["--set-string", "backups.backupAndPruneSchedulesEnabled=false"])
@@ -310,6 +314,7 @@ if os.environ.get("FAIL_FIRST_UPGRADE") == "1" and sys.argv[1] == "upgrade":
                 self.assertEqual(len(upgrades), 2 if fail_first else 1)
                 for args in upgrades:
                     self.assertIn("backups.backupAndPruneSchedulesEnabled=false", args)
+                    self.assertIn("retentionSmoke.enabled=false", args)
 
     def test_main_deploy_leaves_backup_enablement_to_canonical_values(self):
         calls = self.deploy("main")
@@ -317,15 +322,17 @@ if os.environ.get("FAIL_FIRST_UPGRADE") == "1" and sys.argv[1] == "upgrade":
         self.assertEqual(calls[0][:2], ["upgrade", SERVICE])
         self.assertFalse(any(arg.startswith("backups.") for arg in calls[0]))
 
-    def test_retention_smoke_is_enabled_only_for_its_uat_trial_branch(self):
-        for head, namespace, enabled in (
-            ("mem-1639-retention-smoke", f"{SERVICE}-uat", True),
-            ("feature/backups", f"{SERVICE}-uat", False),
-            ("mem-1639-retention-smoke", f"{SERVICE}-staging", False),
+    def test_retention_smoke_uses_canonical_values_and_is_disabled_for_branches(self):
+        calls = self.deploy("main")
+        self.assertFalse(any(arg.startswith("retentionSmoke.") for arg in calls[0]))
+        for head, namespace in (
+            ("mem-1639-retention-smoke", f"{SERVICE}-uat"),
+            ("feature/backups", f"{SERVICE}-uat"),
+            ("mem-1639-retention-smoke", f"{SERVICE}-staging"),
         ):
             with self.subTest(head=head, namespace=namespace):
                 calls = self.deploy("pull/123/merge", head=head, namespace=namespace)
-                self.assertEqual("retentionSmoke.enabled=true" in calls[0], enabled)
+                self.assertIn("retentionSmoke.enabled=false", calls[0])
 
 
 class ClaimsApiProductionChartTests(unittest.TestCase):

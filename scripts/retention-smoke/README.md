@@ -9,8 +9,7 @@ The script only connects to its dedicated `retention-draft-smoke-local` Docker C
 Postgres container over a Unix socket. It rejects Docker connection overrides and
 non-Unix Docker contexts. The SQL also checks the database, user and connection type.
 It briefly disables the application `modified_at` trigger inside its transaction to
-backdate the fixture. This is safe only for this isolated database and is not a proposed
-UAT or staging backdating mechanism.
+backdate the fixture. The UAT job described below uses separate SQL.
 
 ## Run locally
 
@@ -59,26 +58,32 @@ docker compose -p retention-draft-smoke-local -f scripts/retention-smoke/compose
 
 This checks one fixture, not whether every unrelated task candidate succeeded.
 
-## UAT trial
+## UAT
 
-The `mem-1639-retention-smoke` branch's ephemeral UAT release enables a separate
-`mem-1639-retention-retention-smoke` CronJob at 03:00 UTC. Keep the pull request open
-while running the trial: closing it removes the ephemeral release. The job uses the
-existing UAT RDS secret and verifies the database TLS certificate.
+The canonical UAT release enables `laa-info-and-advice-datastore-retention-smoke`
+at 03:00 UTC. Branch deployments explicitly disable the job. The job uses the existing
+UAT RDS secret and verifies the database TLS certificate.
 
-The first scheduled run seeds the UAT fixture and fails intentionally. The draft task can
-delete it at 02:00 the following day; the next 03:00 check then verifies and reseeds it.
-On a failed check, the fixture is preserved. The UAT SQL temporarily disables the
+Before merging the promotion, allow the branch deployment to finish and confirm that
+the trial CronJob `mem-1639-retention-retention-smoke` is gone. Both releases use the
+same fixture and must not run together. There will be a gap until the canonical UAT
+deployment after merge.
+
+If there is no fixture, the first scheduled run seeds it and fails intentionally. The
+draft task can delete it at 02:00 the following day; the next 03:00 check then verifies
+and reseeds it. The canonical job reuses the trial's existing fixture. On a failed check,
+the fixture is preserved. The UAT SQL temporarily disables the
 `applications` modified-at trigger inside its transaction; a five-second lock timeout
 limits waiting for the table lock.
 
-Inspect the trial using:
+Inspect the job using:
 
 ```sh
-kubectl -n laa-info-and-advice-datastore-uat get cronjob mem-1639-retention-retention-smoke
+kubectl -n laa-info-and-advice-datastore-uat get cronjob laa-info-and-advice-datastore-retention-smoke
 kubectl -n laa-info-and-advice-datastore-uat get jobs
 kubectl -n laa-info-and-advice-datastore-uat logs job/<job-name>
 ```
 
-The existing backup Prometheus alerts do not cover this CronJob; no smoke-test alert is
-configured yet.
+Smoke-test Prometheus alerts are managed separately in the Cloud Platform environments
+repository. Deploy them after the canonical CronJob exists; Slack delivery must be
+verified separately.
