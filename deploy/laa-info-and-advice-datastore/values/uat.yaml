@@ -11,6 +11,9 @@ backups:
   environment: uat
   serviceAccountName: ia-datastore-uat-backups
 
+retentionSmoke:
+  enabled: true
+
 env:
   SPRING_PROFILES_ACTIVE: uat
   SENTRY_ENABLED: "true"

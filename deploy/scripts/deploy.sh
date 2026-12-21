@@ -18,6 +18,7 @@ deploy_branch() {
                 --set image.repository="$REGISTRY/$REPOSITORY" \
                 --set metabase.enabled=false \
                 --set backups.backupAndPruneSchedulesEnabled=false \
+                --set retentionSmoke.enabled=false \
                 --set image.tag="$IMAGE_TAG" \
                 --set ingress.annotations."external-dns\.alpha\.kubernetes\.io/set-identifier"="$IDENTIFIER" \
                 --set ingress.hosts[0].host="$RELEASE_HOST" \

@@ -112,7 +112,7 @@ dependencies {
 
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
 
-    implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.29'
+    implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.30'
 
     implementation 'org.apache.commons:commons-lang3:3.22.0'
 

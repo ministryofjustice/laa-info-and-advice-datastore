@@ -8,6 +8,10 @@ backups:
   region: eu-west-2
   image: public.ecr.aws/lambda/python:3.13@sha256:eac388575a9ff5c116d32b9620675341f998def5fe224fc3752186986afa9a4a
 
+retentionSmoke:
+  enabled: false
+  image: postgres:18@sha256:3a82e1f56c8f0f5616a11103ac3d47e632c3938698946a7ad26da0df1334744a
+
 metabase:
   # LAA Metabase setup guidance: no public links, 60 minute sessions
   publicSharingEnabled: false

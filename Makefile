@@ -36,12 +36,14 @@ smoke-test-backups:
 
 test-backup-chart:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests -p 'test_backup_chart.py' -v
+	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy/tests -p 'test_retention_smoke_chart.py' -v
 	@for environment in uat staging production; do \
 		namespace="laa-info-and-advice-datastore-$${environment/production/prod}"; \
 		helm lint ./deploy/laa-info-and-advice-datastore --quiet \
 			--namespace "$$namespace" --kube-version 1.30.0 \
 			--values "./deploy/laa-info-and-advice-datastore/values/$$environment.yaml" \
-			--set backups.backupAndPruneSchedulesEnabled=false; \
+			--set backups.backupAndPruneSchedulesEnabled=false \
+			--set retentionSmoke.enabled=false; \
 	done
 	bash -n deploy/scripts/deploy.sh
 
