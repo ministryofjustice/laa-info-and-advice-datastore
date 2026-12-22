@@ -13,6 +13,9 @@ backups:
   environment: staging
   serviceAccountName: ia-datastore-staging-backups
 
+retentionSmoke:
+  enabled: true
+
 env:
   SPRING_PROFILES_ACTIVE: staging
   SENTRY_ENABLED: "true"

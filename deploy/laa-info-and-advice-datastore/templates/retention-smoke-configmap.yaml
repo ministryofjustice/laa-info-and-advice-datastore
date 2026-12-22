@@ -1,4 +1,8 @@
 {{- if include "your-repo-name.retentionSmokeEnabled" . }}
+{{- $script := .Files.Get "files/retention-smoke-draft.sql" }}
+{{- if eq .Release.Namespace "laa-info-and-advice-datastore-staging" }}
+{{- $script = replace "retention-smoke-uat" "retention-smoke-staging" $script }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -8,5 +12,5 @@ metadata:
     app.kubernetes.io/component: retention-smoke
 data:
   draft.sql: |
-{{ .Files.Get "files/retention-smoke-draft.sql" | indent 4 }}
+{{ $script | indent 4 }}
 {{- end }}

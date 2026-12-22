@@ -87,3 +87,21 @@ kubectl -n laa-info-and-advice-datastore-uat logs job/<job-name>
 Smoke-test Prometheus alerts are managed separately in the Cloud Platform environments
 repository. Deploy them after the canonical CronJob exists; Slack delivery must be
 verified separately.
+
+## Staging
+
+The canonical staging release enables the same CronJob at 03:00 UTC, using the staging
+RDS secret and a staging-specific fixture marker. Its first run seeds the fixture and
+fails intentionally; the following day's run verifies deletion and reseeds it. The SQL
+uses the same trigger and lock precautions as UAT.
+
+After merging, run the manually triggered **Deploy to staging** workflow on `main`.
+Branch deployments disable the smoke job. Inspect it using:
+
+```sh
+kubectl -n laa-info-and-advice-datastore-staging get cronjob laa-info-and-advice-datastore-retention-smoke
+kubectl -n laa-info-and-advice-datastore-staging get jobs
+kubectl -n laa-info-and-advice-datastore-staging logs job/<job-name>
+```
+
+The UAT Prometheus alerts do not cover staging.
