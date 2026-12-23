@@ -28,6 +28,7 @@ public abstract class BaseDataTask {
   private static final String PROCESSED_METRIC = "scheduled.task.applications.processed";
   private static final String SKIPPED_METRIC = "scheduled.task.applications.skipped";
   private static final String FAILED_METRIC = "scheduled.task.applications.failed";
+  private static final String RUNS_METRIC = "scheduled.task.runs";
 
   private final ApplicationRepository applicationRepository;
   private final AuditLogger auditLogger;
@@ -36,6 +37,8 @@ public abstract class BaseDataTask {
   private Counter processedCounter;
   private Counter skippedCounter;
   private Counter failedCounter;
+  private Counter successfulRunCounter;
+  private Counter failedRunCounter;
 
   @PostConstruct
   private void registerOutcomeMetrics() {
@@ -43,6 +46,10 @@ public abstract class BaseDataTask {
     processedCounter = meterRegistry.counter(PROCESSED_METRIC, "task", taskName);
     skippedCounter = meterRegistry.counter(SKIPPED_METRIC, "task", taskName);
     failedCounter = meterRegistry.counter(FAILED_METRIC, "task", taskName);
+    // Registered at zero so a run that never happens is visible as a flat series.
+    successfulRunCounter =
+        meterRegistry.counter(RUNS_METRIC, "task", taskName, "outcome", "success");
+    failedRunCounter = meterRegistry.counter(RUNS_METRIC, "task", taskName, "outcome", "failure");
   }
 
   protected static int requirePositiveOffset(int value, String property) {
@@ -54,7 +61,8 @@ public abstract class BaseDataTask {
 
   /**
    * Runs the task, isolating failures when processing individual applications. The completion audit
-   * records separate processed, skipped and failed counts.
+   * records separate processed, skipped and failed counts. Every run, including one that finds
+   * nothing to do, increments {@code scheduled.task.runs} so a missing run can be alerted on.
    */
   public void run() {
     try (var ignored = MDC.putCloseable("correlationId", UUID.randomUUID().toString())) {
@@ -67,12 +75,14 @@ public abstract class BaseDataTask {
       } catch (RuntimeException e) {
         auditLogger.task(AuditAction.TASK_COMPLETED, taskName, Outcome.FAILURE, Map.of());
         log.error("Task {} failed with exception", taskName, e);
+        failedRunCounter.increment();
         return;
       }
       log.info("Number of applications processed[{}]: {}", getTaskName(), result.processed());
       log.info("Number of applications skipped[{}]: {}", getTaskName(), result.skipped());
       log.info("Number of applications failed[{}]: {}", getTaskName(), result.failedCount());
       recordOutcomeMetrics(taskName, result);
+      (result.failed() ? failedRunCounter : successfulRunCounter).increment();
       auditLogger.task(
           AuditAction.TASK_COMPLETED,
           taskName,

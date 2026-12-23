@@ -249,6 +249,28 @@ class BaseDataTaskTest {
   }
 
   @Test
+  void runCounterCountsEmptyRuns() {
+    when(repository.findAll(specification)).thenReturn(List.of());
+
+    baseDataTask(processed::add).run();
+
+    assertThat(meterRegistry.scrape())
+        .contains("scheduled_task_runs_total{outcome=\"success\",task=\"TestTask\"} 1.0")
+        .contains("scheduled_task_runs_total{outcome=\"failure\",task=\"TestTask\"} 0.0");
+  }
+
+  @Test
+  void runCounterRecordsFailedRuns() {
+    when(repository.findAll(specification)).thenThrow(new IllegalStateException("database down"));
+
+    baseDataTask(processed::add).run();
+
+    assertThat(meterRegistry.scrape())
+        .contains("scheduled_task_runs_total{outcome=\"success\",task=\"TestTask\"} 0.0")
+        .contains("scheduled_task_runs_total{outcome=\"failure\",task=\"TestTask\"} 1.0");
+  }
+
+  @Test
   void lookupFailureIsLoggedAlertedAndAuditedAsFailure() {
     when(repository.findAll(specification)).thenThrow(new IllegalStateException("database down"));
 
