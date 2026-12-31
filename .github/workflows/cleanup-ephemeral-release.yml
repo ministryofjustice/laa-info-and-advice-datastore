@@ -43,7 +43,7 @@ jobs:
 
       - name: Authenticate to the cluster
         id: authenticate_to_cluster
-        uses: ministryofjustice/laa-reusable-github-actions/.github/actions/authenticate_to_cluster@b5dea0b915de80b882754558754e1438a1775531
+        uses: ministryofjustice/laa-reusable-github-actions/.github/actions/authenticate_to_cluster@5adceea374c7353cc7a149491ce1e1ba9d81a383
         with:
           kube-cert: ${{ secrets.KUBE_CERT }}
           kube-token: ${{ secrets.KUBE_TOKEN }}

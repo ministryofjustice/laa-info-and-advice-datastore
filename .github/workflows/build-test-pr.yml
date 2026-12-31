@@ -141,7 +141,7 @@ jobs:
   vulnerability-scan-dependencies:
     needs:
       - build-test
-    uses: ministryofjustice/laa-reusable-github-actions/.github/workflows/snyk-sca-scan.yml@8ba147bb28eee2430d0501c836c86da38f9a703f # main as of 2026-12-15
+    uses: ministryofjustice/laa-reusable-github-actions/.github/workflows/snyk-sca-scan.yml@5adceea374c7353cc7a149491ce1e1ba9d81a383 # main as of 2026-12-15
     permissions:
       actions: read
       contents: read
@@ -157,7 +157,7 @@ jobs:
   vulnerability-scan-code:
     needs:
       - build-test
-    uses: ministryofjustice/laa-reusable-github-actions/.github/workflows/sast.yml@8ba147bb28eee2430d0501c836c86da38f9a703f # main as of 2026-12-15
+    uses: ministryofjustice/laa-reusable-github-actions/.github/workflows/sast.yml@5adceea374c7353cc7a149491ce1e1ba9d81a383 # main as of 2026-12-15
     permissions:
       actions: read
       contents: read
